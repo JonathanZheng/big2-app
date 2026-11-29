@@ -14,10 +14,8 @@ import { sortHand } from "@/lib/hand/sort";
 import { type Label, evaluation, rankAdvice } from "@/lib/model/advice";
 import { ModelClient } from "@/lib/model/client";
 import { subscribeHistory } from "@/lib/account/store";
-import {
-  type Puzzle, type PuzzleResult, archiveDays, dayKey, isArchiveDay, parseDay, puzzleFor, puzzleState, readResults, saveResult,
-  streak,
-} from "@/lib/puzzle/puzzle";
+import { answerToSave, choosePuzzle } from "@/lib/puzzle/archive";
+import { type Puzzle, type PuzzleResult, dayKey, parseDay, puzzleFor, puzzleState, readResults, saveResult, streak } from "@/lib/puzzle/puzzle";
 
 const button = "border-3 border-ink font-extrabold disabled:opacity-40 disabled:cursor-not-allowed";
 const key = (cards: Card[]) => [...cards].sort((a, b) => a - b).join(",");
@@ -70,10 +68,8 @@ export function PuzzleScreen() {
 
   const results = JSON.parse(resultsRaw) as Record<string, PuzzleResult>;
   // A day outside the archive (today, the future, before launch, or not a date) falls back to today's puzzle.
-  const archive = requested !== null && isArchiveDay(requested, today);
-  const playDay = archive ? requested : day;
+  const { day: playDay, archive, outsideArchive, nextUnplayed } = choosePuzzle(requested, today, results);
   const index = puzzleFor(parseDay(playDay)!, puzzles.length);
-  const missed = archiveDays(today).filter((d) => !results[d] && d !== playDay);
   return (
     <Board
       key={playDay}
@@ -81,14 +77,14 @@ export function PuzzleScreen() {
       number={index + 1}
       day={playDay}
       archive={archive}
-      notice={requested !== null && !archive && requested !== day ? "THAT DAY IS NOT IN THE ARCHIVE, SO HERE IS TODAY'S PUZZLE." : null}
-      nextMissed={missed[0] ?? null}
+      notice={outsideArchive ? "THAT DAY IS NOT IN THE ARCHIVE, SO HERE IS TODAY'S PUZZLE." : null}
+      nextMissed={nextUnplayed}
       result={results[playDay] ?? null}
       solved={Object.values(results).filter((r) => r.label === "Best").length}
       played={Object.keys(results).length}
       streak={streak(results, today)}
       getClient={getClient}
-      onAnswer={(r) => { saveResult(playDay, archive ? { ...r, late: true } : r); setVersion((v) => v + 1); }}
+      onAnswer={(r) => { saveResult(playDay, answerToSave(r, archive)); setVersion((v) => v + 1); }}
     />
   );
 }
