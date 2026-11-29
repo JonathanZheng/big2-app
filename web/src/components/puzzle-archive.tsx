@@ -3,25 +3,18 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { subscribeHistory } from "@/lib/account/store";
+import { type ArchiveStatus, archiveMonths, archiveStatus, monthGrid } from "@/lib/puzzle/archive";
 import { type PuzzleResult, archiveDays, dayKey, parseDay, readResults } from "@/lib/puzzle/puzzle";
 
 const button = "border-3 border-ink font-extrabold";
 const WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
-type Status = "solved" | "late" | "missed" | "open";
-
-const STATUS: Record<Status, { label: string; cell: string }> = {
+const STATUS: Record<ArchiveStatus, { label: string; cell: string }> = {
   open: { label: "TO PLAY", cell: "bg-card shadow-brutal-sm" },
   solved: { label: "SOLVED", cell: "bg-accent" },
   late: { label: "SOLVED LATE", cell: "bg-accent" },
   missed: { label: "NOT SOLVED", cell: "bg-paper opacity-60" },
 };
-
-function statusOf(result: PuzzleResult | undefined): Status {
-  if (!result) return "open";
-  if (result.label !== "Best") return "missed";
-  return result.late ? "late" : "solved";
-}
 
 /** Past daily puzzles by month, newest first, each day marked by how it went. */
 export function PuzzleArchive() {
@@ -29,12 +22,7 @@ export function PuzzleArchive() {
   // The day is read on the client only; the page is prerendered without it.
   const day = useSyncExternalStore(subscribeHistory, () => dayKey(new Date()), () => null);
 
-  const months = useMemo(() => {
-    if (day === null) return [];
-    const byMonth = new Map<string, string[]>();
-    for (const d of archiveDays(parseDay(day)!)) byMonth.set(d.slice(0, 7), [...(byMonth.get(d.slice(0, 7)) ?? []), d]);
-    return [...byMonth.entries()];
-  }, [day]);
+  const months = useMemo(() => (day === null ? [] : archiveMonths(archiveDays(parseDay(day)!))), [day]);
 
   if (resultsRaw === null || day === null) return <p className="font-mono text-sm">LOADING THE ARCHIVE...</p>;
   const results = JSON.parse(resultsRaw) as Record<string, PuzzleResult>;
@@ -71,7 +59,7 @@ export function PuzzleArchive() {
               {open.length === 0 ? "YOU HAVE PLAYED EVERY PUZZLE IN THE ARCHIVE." : `${open.length} OF ${days.length} STILL TO PLAY.`}
             </p>
             <ul className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-[11px]" aria-label="Key">
-              {(Object.keys(STATUS) as Status[]).map((s) => (
+              {(Object.keys(STATUS) as ArchiveStatus[]).map((s) => (
                 <li key={s} className="flex items-center gap-2">
                   <span aria-hidden className={`w-5 h-5 border-2 border-ink flex items-center justify-center text-[9px] font-bold ${STATUS[s].cell}`}>
                     {s === "late" ? "L" : ""}
@@ -92,14 +80,7 @@ function Month({ month, days, results }: { month: string; days: string[]; result
   const [y, m] = month.split("-").map(Number);
   const title = new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }).toUpperCase();
   const inArchive = new Set(days);
-  // Monday-first grid with blanks before the 1st.
-  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const length = new Date(y, m, 0).getDate();
-  const all = [...Array<null>(lead).fill(null), ...Array.from({ length }, (_, i) => dayKey(new Date(y, m - 1, i + 1)))];
-  // Only the weeks with a puzzle to open, so the launch month is not a page of greyed-out days.
-  const cells = Array.from({ length: Math.ceil(all.length / 7) }, (_, w) => all.slice(w * 7, w * 7 + 7))
-    .filter((week) => week.some((d) => d !== null && inArchive.has(d)))
-    .flat();
+  const cells = monthGrid(month, days);
 
   return (
     <section className="border-3 border-ink bg-card p-5 shadow-brutal flex flex-col gap-4">
@@ -111,7 +92,7 @@ function Month({ month, days, results }: { month: string; days: string[]; result
           const n = Number(d.slice(8));
           // Days outside the archive: before launch, today and later.
           if (!inArchive.has(d)) return <span key={d} className="aspect-square p-1.5 font-mono text-xs opacity-30">{n}</span>;
-          const status = statusOf(results[d]);
+          const status = archiveStatus(results[d]);
           const date = parseDay(d)!.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
           return (
             <Link key={d} href={`/puzzle?day=${d}`} aria-label={`${date}: ${STATUS[status].label.toLowerCase()}`}
