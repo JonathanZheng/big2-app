@@ -5,19 +5,23 @@ import type { SavedReview } from "@/lib/session/saved-reviews";
 import { readGuestBundle } from "./guest";
 import { type AccountHistory, emptyHistory } from "./merge";
 import { addToQueue, finishInflight, queueChange, readAccount, readQueue, takeQueue, writeAccount } from "./store";
-import { flushAccount, handleAuthChange, resetAccountHistory, signOutAccount, syncAccount } from "./sync";
+import { callHistory, flushAccount, handleAuthChange, resetAccountHistory, signOutAccount, syncAccount } from "./sync";
 import { memoryStorage } from "./test-helpers";
 import { parseBundle } from "./validate";
 
 const auth = vi.hoisted(() => ({
-  getSession: async () => ({ data: { session: { access_token: "t", user: { id: "a" } } } }),
+  getSession: vi.fn(async (): Promise<{ data: { session: { access_token: string; user: { id: string } } | null } }> => (
+    { data: { session: { access_token: "t", user: { id: "a" } } } }
+  )),
   signOut: vi.fn(async (): Promise<{ error: Error | null }> => ({ error: null })),
   storageKey: "sb-test-auth-token",
 }));
+/** Whether this site has Supabase set up for online play. */
+const site = vi.hoisted(() => ({ online: true }));
 
 vi.mock("@/lib/online/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/online/client")>();
-  return { ...actual, onlineClient: () => ({ auth }) };
+  return { ...actual, onlineClient: () => (site.online ? { auth } : null) };
 });
 
 const game = (at: number): GameRecord => ({ at, difficulty: "easy", won: true, cardsLeft: 0, plays: [], suits: [0, 0, 0, 0], hints: 0 });
@@ -51,6 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   auth.signOut.mockReset();
   auth.signOut.mockImplementation(async () => ({ error: null }));
+  site.online = true;
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -267,7 +272,44 @@ describe("handleAuthChange", () => {
   });
 });
 
+describe("callHistory", () => {
+  it("says when online play is not set up on the site", async () => {
+    site.online = false;
+    await expect(callHistory({ action: "load" })).rejects.toThrow("Online play is not set up on this site.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks to sign in when there is no session", async () => {
+    auth.getSession.mockResolvedValueOnce({ data: { session: null } });
+    await expect(callHistory({ action: "load" })).rejects.toThrow("Sign in first.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the request with the session token", async () => {
+    fetchMock.mockResolvedValueOnce(reply(history([game(2)])));
+    expect((await callHistory({ action: "load" })).games.map((g) => g.at)).toEqual([2]);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer t");
+  });
+
+  it("reports a connection problem when the server cannot be reached", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(callHistory({ action: "load" })).rejects.toThrow("Could not reach the server. Check your connection.");
+  });
+
+  it("passes on the server's error, or a general one when the reply is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(refuse(400));
+    await expect(callHistory({ action: "load" })).rejects.toThrow("no");
+    fetchMock.mockResolvedValueOnce(new Response("<html>bad gateway</html>", { status: 502 }));
+    await expect(callHistory({ action: "load" })).rejects.toThrow("Something went wrong.");
+  });
+});
+
 describe("resetAccountHistory", () => {
+  it("reset refuses when signed out", async () => {
+    await expect(resetAccountHistory()).rejects.toThrow("RESET NEEDS A CONNECTION.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("reset refuses while offline", async () => {
     writeAccount({ userId: "a", history: history([game(1)]) });
     vi.stubGlobal("navigator", { onLine: false });
@@ -282,6 +324,15 @@ describe("resetAccountHistory", () => {
     await resetAccountHistory();
     expect([sent(0).action, sent(1).action]).toEqual(["merge", "reset"]);
     expect(readAccount()?.history.games).toEqual([]);
+  });
+
+  it("reset refuses, and sends no reset, when queued changes cannot be sent first", async () => {
+    writeAccount({ userId: "a", history: emptyHistory() });
+    queueChange({ games: [game(1)] });
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(resetAccountHistory()).rejects.toThrow("RESET NEEDS A CONNECTION.");
+    expect(fetchMock.mock.calls.map((_, i) => sent(i).action)).not.toContain("reset");
+    expect(readQueue("a")?.games.map((g) => g.at)).toEqual([1]);
   });
 
   it("reset reports a connection problem when the server refuses it", async () => {
@@ -339,6 +390,19 @@ describe("signOutAccount", () => {
     auth.signOut.mockImplementation(async () => ({ error: new Error("Failed to fetch") }));
     await signOutAccount();
     expect(localStorage.getItem("sb-test-auth-token")).toBeNull();
+  });
+
+  it("signs out locally on a site without online play", async () => {
+    site.online = false;
+    await signOutAccount();
+    expect(readAccount()).toBeNull();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("still signs out when storage blocks removing the session", async () => {
+    auth.signOut.mockImplementation(async () => ({ error: new Error("Failed to fetch") }));
+    vi.stubGlobal("localStorage", { ...memoryStorage(), removeItem: () => { throw new Error("blocked"); } });
+    await expect(signOutAccount()).resolves.toBeUndefined();
   });
 
   it("removes the local session when Supabase never answers", async () => {

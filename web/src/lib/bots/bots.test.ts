@@ -49,6 +49,27 @@ describe("smartMove", () => {
   });
 });
 
+/** Seat 0 to answer seat 3's play, mid game. */
+const answering = (hands: Card[][], last: Card[]): GameState => ({
+  hands, current: 0, firstMove: false, lastPlay: { player: 3, cards: last }, passes: 0, history: [{ player: 3, cards: last }], winner: null,
+});
+
+describe("bot choices in set positions", () => {
+  it("greedy goes out with its whole hand rather than pass a low play when an opponent is close to out", () => {
+    // Seat 0 holds three 5s against three 4s; seat 1 has two cards left.
+    const state = answering([[8, 9, 10], [44, 45], [30, 31, 32, 33, 34], [40, 41]], [4, 5, 6]);
+    expect(greedyMove(state, 0)).toEqual([8, 9, 10]);
+  });
+
+  it("smart keeps its straight flush rather than answer a four of a kind", () => {
+    // Four 3s with a 4 on the table; seat 0 could beat it with 5 to 9 of spades.
+    const flush = [11, 15, 19, 23, 27];
+    const state = answering([[...flush, 48], [44, 45, 46], [30, 31, 32], [40, 41]], [0, 1, 2, 3, 4]);
+    expect(legalMoves(state, 0).map(key)).toContain(key(flush));
+    expect(smartMove(state, 0)).toEqual([]);
+  });
+});
+
 describe("botMove", () => {
   it("refuses hard difficulty without the model", async () => {
     const state = deal(mulberry32(3));
