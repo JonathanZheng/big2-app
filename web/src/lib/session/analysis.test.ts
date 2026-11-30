@@ -79,6 +79,54 @@ describe("analyseGame slips", () => {
   });
 });
 
+describe("analyseGame tallies", () => {
+  it("counts each label and each kind of slip exactly", async () => {
+    // Seat 0 passes on every other decision where it may, so it has passes and plays to judge.
+    let state = deal(mulberry32(4));
+    let turns = 0;
+    while (state.winner === null) {
+      const legal = legalMoves(state, state.current);
+      const pass = state.current === 0 && legal.some((m) => m.length === 0) && turns++ % 2 === 0;
+      state = applyMove(state, pass ? [] : legal.find((m) => m.length > 0) ?? []);
+    }
+    const final = state;
+
+    // Scores that give the played move this label against a best move scored 0.8.
+    const LABELS = ["Best", "Good", "Inaccuracy", "Mistake", "Blunder"] as const;
+    const SCORE = { Best: 0.8, Good: 0.78, Inaccuracy: 0.72, Mistake: 0.6, Blunder: -1 };
+    const expected: GameAnalysis = {
+      moves: 0, best: 0, good: 0, inaccuracies: 0, mistakes: 0, blunders: 0, passedInstead: 0, playedInstead: 0, otherPlay: 0,
+    };
+    const field = { Best: "best", Good: "good", Inaccuracy: "inaccuracies", Mistake: "mistakes", Blunder: "blunders" } as const;
+    const key = (cards: Card[]) => [...cards].sort((a, b) => a - b).join(",");
+
+    const score = async (s: GameState, player: number) => {
+      const moves = legalMoves(s, player);
+      const played = final.history[s.history.length].cards;
+      const chosen = moves.findIndex((m) => key(m) === key(played));
+      // The bot's choice alternates between a pass and another play, when there is one.
+      const others = moves.filter((_, i) => i !== chosen);
+      const wantPass = expected.moves % 2 === 0;
+      const alt = others.find((m) => (m.length === 0) === wantPass) ?? others[0];
+      const label = alt ? LABELS[expected.moves % LABELS.length] : "Best";
+      expected.moves += 1;
+      expected[field[label]] += 1;
+      if (label !== "Best" && label !== "Good") {
+        if (played.length === 0) expected.passedInstead += 1;
+        else if (alt.length === 0) expected.playedInstead += 1;
+        else expected.otherPlay += 1;
+      }
+      const scores = moves.map((m): number => (m === alt ? (label === "Best" ? -1 : 0.8) : -1));
+      scores[chosen] = SCORE[label];
+      return { moves, scores: Float32Array.from(scores) };
+    };
+
+    expect(await analyseGame(final, 0, score)).toEqual(expected);
+    // The game reaches every counter, so none of them passes by being zero on both sides.
+    for (const [name, n] of Object.entries(expected)) expect(n, name).toBeGreaterThan(0);
+  });
+});
+
 describe("analyseGame under pass and stay out", () => {
   it("does not score passes made for a seat that was out of the trick", async () => {
     let state = deal(mulberry32(9), { opening: "three", flush: "rank", pass: "out" });
