@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseCards } from "./cards";
 import { type GameState, applyMove, deal, mulberry32, replayMove } from "./game";
 import { whyIllegal } from "./explain";
 import { legalMoves } from "./legal";
 import { canBeat } from "./moves";
-import { type Rules, STANDARD_RULES, houseRuleTags, isStandard, parseRules, passedThisTrick } from "./rules";
+import {
+  type Rules, STANDARD_RULES, houseRuleTags, isStandard, parseRules, passedThisTrick, readRulesPreference, saveRulesPreference,
+} from "./rules";
 
 const sorted = (text: string) => parseCards(text).sort((a, b) => a - b);
 const has = (moves: number[][], text: string) => moves.some((m) => m.join(",") === sorted(text).join(","));
@@ -169,5 +171,31 @@ describe("pass and stay out", () => {
     s = applyMove(s, sorted("10c")); // seat 1's last card
     expect(s.winner).toBe(1);
     expect(s.history.at(-1)).toEqual({ player: 1, cards: sorted("10c") });
+  });
+});
+
+describe("rules preference", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("remembers the chosen house rules and falls back to the standard rules", () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
+    expect(readRulesPreference()).toEqual(STANDARD_RULES);
+    const house: Rules = { opening: "any", flush: "suit", pass: "out" };
+    saveRulesPreference(house);
+    expect(readRulesPreference()).toEqual(house);
+  });
+
+  it("ignores a saved value that is not a complete set of choices", () => {
+    for (const saved of ["not json", JSON.stringify({ opening: "any" }), JSON.stringify({ opening: "any", flush: "suit", pass: "maybe" })]) {
+      vi.stubGlobal("localStorage", { getItem: () => saved, setItem: () => {} });
+      expect(readRulesPreference()).toEqual(STANDARD_RULES);
+    }
+  });
+
+  it("falls back to the standard rules when storage is blocked", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
+    expect(() => saveRulesPreference({ opening: "any", flush: "rank", pass: "rejoin" })).not.toThrow();
+    expect(readRulesPreference()).toEqual(STANDARD_RULES);
   });
 });

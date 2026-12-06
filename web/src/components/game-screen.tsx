@@ -8,6 +8,7 @@ import { ReviewPanel } from "@/components/review-panel";
 import { CardFace } from "@/components/card";
 import { SoundToggle, useGameSounds } from "@/components/sound";
 import { Table } from "@/components/table";
+import { useRulesPreference } from "@/components/use-rules-preference";
 import { type Difficulty, botMove } from "@/lib/bots/bots";
 import { smartMove } from "@/lib/bots/smart";
 import type { Card } from "@/lib/engine/cards";
@@ -235,7 +236,7 @@ function BotsSetup({ modelStatus, modelError, onRetry, onStart }: {
 }) {
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [games, setGames] = useState<MatchConfig["games"]>(5);
-  const [rules, setRules] = useState<Rules>(STANDARD_RULES);
+  const [rules, setRules] = useRulesPreference();
   return (
     <section className="flex flex-col gap-8 max-w-3xl">
       <h1 className="text-5xl font-black tracking-tight leading-none">VS BOTS</h1>
@@ -263,7 +264,7 @@ function FriendsSetup({ modelStatus, modelError, onRetry, onStart }: {
   const [humans, setHumans] = useState(4);
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [games, setGames] = useState<MatchConfig["games"]>(5);
-  const [rules, setRules] = useState<Rules>(STANDARD_RULES);
+  const [rules, setRules] = useRulesPreference();
   return (
     <section className="flex flex-col gap-8 max-w-3xl">
       <div className="flex flex-col gap-3">

@@ -7,6 +7,7 @@ import { Hand } from "@/components/hand";
 import { HistoryPanel } from "@/components/history-panel";
 import { SoundToggle, useGameSounds } from "@/components/sound";
 import { Table } from "@/components/table";
+import { useRulesPreference } from "@/components/use-rules-preference";
 import type { Difficulty } from "@/lib/bots/bots";
 import type { Card } from "@/lib/engine/cards";
 import type { GameState, Play } from "@/lib/engine/game";
@@ -80,7 +81,7 @@ function Lobby({ account, joinCode, onEnter }: { account: Account; joinCode: str
   const [games, setGames] = useState(1);
   const [hints, setHints] = useState(false);
   const [turnSeconds, setTurnSeconds] = useState<number | null>(null);
-  const [rules, setRules] = useState<Rules>(STANDARD_RULES);
+  const [rules, setRules] = useRulesPreference();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const joined = useRef(false);
