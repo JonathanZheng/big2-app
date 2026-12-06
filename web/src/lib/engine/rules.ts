@@ -55,6 +55,25 @@ export function parseRules(value: unknown): Rules | null {
   return ok ? { opening: v.opening, flush: v.flush, pass: v.pass } as Rules : null;
 }
 
+const RULES_KEY = "big2.rules.v1";
+
+/** The house rules last picked on a setup screen. Storage can be blocked, so this falls back to the standard rules. */
+export function readRulesPreference(): Rules {
+  try {
+    return parseRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? "null")) ?? STANDARD_RULES;
+  } catch {
+    return STANDARD_RULES;
+  }
+}
+
+export function saveRulesPreference(rules: Rules) {
+  try {
+    localStorage.setItem(RULES_KEY, JSON.stringify(rules));
+  } catch {
+    // Storage blocked: the choice lasts for this page only.
+  }
+}
+
 /** Whether `player` must pass because they passed earlier in this trick under the pass and stay out rule. */
 export function isOut(state: { history: Play[]; lastPlay: Play | null; rules?: Rules }, player: number): boolean {
   return rulesOf(state).pass === "out" && state.lastPlay !== null && passedThisTrick(state).includes(player);
