@@ -85,7 +85,7 @@ Rules `mergeHistory` must follow:
 
 `historyChanges` gives the rows the server must write: games and reviews present in `after` that are new or different from `before` (compare with `JSON.stringify`), games and reviews in `before` but missing from `after`, and puzzle days whose value changed.
 
-- [ ] **Step 1: Write the failing tests** in `merge.test.ts`, using small `GameRecord`, `SavedReview` and `PuzzleResult` factories like those in `src/lib/session/saved-reviews.test.ts`:
+- [x] **Step 1: Write the failing tests** in `merge.test.ts`, using small `GameRecord`, `SavedReview` and `PuzzleResult` factories like those in `src/lib/session/saved-reviews.test.ts`:
   - `merge is idempotent`: `mergeHistory(mergeHistory(h, b), b)` deep-equals `mergeHistory(h, b)` for games, reviews and puzzles.
   - `fills in a missing analysis but never removes one`: an existing record without `analysis` gains it from the incoming one. An existing record with `analysis` keeps it when the incoming one has none.
   - `keeps the newest 500 games in time order`: merging 510 games gives 500, with `at` ascending, the oldest 10 dropped.
@@ -94,10 +94,10 @@ Rules `mergeHistory` must follow:
   - `adds match uploads to the totals`: `{matches: 1, matchWins: 1}` plus `{matches: 2, matchWins: 0}` on top of 3/1 gives 6/2.
   - `combineBundles respects order`: save then delete leaves the id deleted, and delete then save leaves it saved.
   - `historyChanges lists only what changed`: an unchanged game is absent from `upsertGames`, a newly analysed game is present, and a trimmed game is in `deleteGames`.
-- [ ] **Step 2: Run** `npx vitest run src/lib/account/merge.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `src/lib/account/merge.ts` with the interfaces above.
-- [ ] **Step 4: Run** `npx vitest run src/lib/account/merge.test.ts`. Expected: PASS.
-- [ ] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: add merge rules for account history"`
+- [x] **Step 2: Run** `npx vitest run src/lib/account/merge.test.ts`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement** `src/lib/account/merge.ts` with the interfaces above.
+- [x] **Step 4: Run** `npx vitest run src/lib/account/merge.test.ts`. Expected: PASS.
+- [x] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: add merge rules for account history"`
 
 ---
 
@@ -127,18 +127,18 @@ Enable RLS on all four. `grant select, insert, update, delete ... to service_rol
 
 `mergeIntoAccount`: `before = loadHistory`, `after = mergeHistory(before, {...bundle, matches: []})`, write `historyChanges(before, after)` (upserts with `onConflict` on the primary key, deletes by key), insert `bundle.matches` with `upsert(..., { onConflict: "user_id,upload_id", ignoreDuplicates: true })`, then return `loadHistory(userId)`. `loadHistory` sums `history_matches` for the totals. `resetHistory` deletes the user's `history_games` and `history_matches` rows and returns `loadHistory`.
 
-- [ ] **Step 1: Write the failing `validate.test.ts`**: `accepts a valid bundle and fills missing parts` (`parseBundle({games: []})` gives an empty bundle), `rejects too many games` (501 games throws an error with status 400), `rejects a bad puzzle day or label`, `rejects matchWins above matches`, `rejects a non-object body`.
-- [ ] **Step 2: Run** `npx vitest run src/lib/account/validate.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement `parseBundle`** in `validate.ts`.
-- [ ] **Step 4: Run** `npx vitest run src/lib/account/validate.test.ts`. Expected: PASS.
-- [ ] **Step 5: Write the migration, `server.ts` and `route.ts`** as specified above. `server.ts` starts with `import "server-only";`.
-- [ ] **Step 6: Write `history.integration.test.ts`**, skipped unless `ONLINE_TEST_APP` is set, reusing the `player()` helper pattern from `src/lib/online/online.integration.test.ts`:
+- [x] **Step 1: Write the failing `validate.test.ts`**: `accepts a valid bundle and fills missing parts` (`parseBundle({games: []})` gives an empty bundle), `rejects too many games` (501 games throws an error with status 400), `rejects a bad puzzle day or label`, `rejects matchWins above matches`, `rejects a non-object body`.
+- [x] **Step 2: Run** `npx vitest run src/lib/account/validate.test.ts`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement `parseBundle`** in `validate.ts`.
+- [x] **Step 4: Run** `npx vitest run src/lib/account/validate.test.ts`. Expected: PASS.
+- [x] **Step 5: Write the migration, `server.ts` and `route.ts`** as specified above. `server.ts` starts with `import "server-only";`.
+- [x] **Step 6: Write `history.integration.test.ts`**, skipped unless `ONLINE_TEST_APP` is set, reusing the `player()` helper pattern from `src/lib/online/online.integration.test.ts`:
   - `requires sign-in`: POST without a token gives 401.
   - `merging twice counts once`: merging the same bundle (2 games, 1 review, 1 puzzle, match upload `{id: "m1", matches: 1, matchWins: 1}`) twice gives 2 games, 1 review and `matches: 1`.
   - `keeps the better puzzle and fills in analysis` across two merges.
   - `reset clears games and matches but keeps reviews and puzzles`.
   - `players cannot read the tables directly`: `p.db.from("history_games").select()` returns no rows or an error.
-- [ ] **Step 7: Run it against local Supabase:**
+- [x] **Step 7: Run it against local Supabase:**
   ```bash
   supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,storage-api,postgres-meta
   supabase db reset   # applies both migrations
@@ -147,8 +147,8 @@ Enable RLS on all four. `grant select, insert, update, delete ... to service_rol
   ONLINE_TEST_APP=http://localhost:3123 npx vitest run src/lib/account/history.integration.test.ts
   ```
   Expected: 5 passed.
-- [ ] **Step 8: Run** `npx tsc --noEmit && npx eslint src/lib/account src/app/api/history`. Expected: no errors.
-- [ ] **Step 9: Commit** `git add supabase/migrations src/lib/account src/app/api/history && git commit -m "feat: store account history in Supabase behind /api/history"`
+- [x] **Step 8: Run** `npx tsc --noEmit && npx eslint src/lib/account src/app/api/history`. Expected: no errors.
+- [x] **Step 9: Commit** `git add supabase/migrations src/lib/account src/app/api/history && git commit -m "feat: store account history in Supabase behind /api/history"`
 
 ---
 
@@ -174,16 +174,16 @@ Enable RLS on all four. `grant select, insert, update, delete ... to service_rol
   export function queueChange(change: Partial<HistoryBundle>): boolean; // no account cache: returns false. Otherwise addToQueue + mergeHistory into the cache, dispatches both events, returns true
   export function subscribeHistory(onChange: () => void): () => void; // listens to "storage" and HISTORY_EVENT
   ```
-- [ ] **Step 1: Write the failing tests** with the `memoryStorage()` stub pattern (add `removeItem`) and a stubbed `window` that has `dispatchEvent`, `addEventListener` and `removeEventListener`:
+- [x] **Step 1: Write the failing tests** with the `memoryStorage()` stub pattern (add `removeItem`) and a stubbed `window` that has `dispatchEvent`, `addEventListener` and `removeEventListener`:
   - `queueChange without an account returns false and stores nothing`.
   - `queueChange updates the cache and queues for that account`: after `writeAccount({userId: "a", history: emptyHistory()})` and `queueChange({games: [g1]})`, `readAccount().history.games` has `g1`, `readQueue("a").games` has `g1`, and `readQueue("b")` is null.
   - `a failed flight goes back ahead of newer changes`: `takeQueue("a")`, then `addToQueue("a", {deletedReviews: ["r1"]})` where the flight saved `r1`, then `finishInflight("a", false)`. The queue keeps `r1` deleted.
   - `a successful flight is dropped`: `finishInflight("a", true)` leaves only changes added after `takeQueue`.
   - `survives blocked storage`: with `getItem` and `setItem` throwing, `readAccount()` is null, `queueChange` returns false, and nothing throws.
-- [ ] **Step 2: Run** `npx vitest run src/lib/account/store.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `store.ts`.
-- [ ] **Step 4: Run** `npx vitest run src/lib/account/store.test.ts`. Expected: PASS.
-- [ ] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: keep a browser copy of account history and an upload queue"`
+- [x] **Step 2: Run** `npx vitest run src/lib/account/store.test.ts`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement** `store.ts`.
+- [x] **Step 4: Run** `npx vitest run src/lib/account/store.test.ts`. Expected: PASS.
+- [x] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: keep a browser copy of account history and an upload queue"`
 
 ---
 
@@ -212,16 +212,16 @@ Enable RLS on all four. `grant select, insert, update, delete ... to service_rol
     - `saveResult(day, r)` queues `{puzzles: {[day]: r}}`.
   - Signed out: behaviour is unchanged.
   - `guest.ts`: `readGuestBundle(): HistoryBundle | null` (null when there are no games, reviews or puzzles and `matches` is 0; guest match counts become one `MatchUpload` with `id: crypto.randomUUID()`), and `clearGuest(): void` (`clearProfile`, `clearGuestReviews`, `clearGuestResults`).
-- [ ] **Step 1: Write the failing tests.** Add a `signed in` describe block to each existing test file that calls `writeAccount({userId: "a", history: emptyHistory()})` first:
+- [x] **Step 1: Write the failing tests.** Add a `signed in` describe block to each existing test file that calls `writeAccount({userId: "a", history: emptyHistory()})` first:
   - `profile.test.ts`: `saves games to the account, not the browser`: after `saveGameRecord(g)`, `readGameRecords()` has `g`, `readGuestGameRecords()` is empty, and `readQueue("a").games` has `g`. `attaches analysis to the account copy`.
   - `stats.test.ts`: `records matches to the account`: `recordMatch(true)` makes `readStats()` show matches 1 and matchWins 1, and the guest stats stay zero.
   - `saved-reviews.test.ts`: `saves and deletes reviews on the account`.
   - `puzzle.test.ts`: `saves puzzle results to the account`.
   - `guest.test.ts`: `bundles every guest key`, `is null when the browser has nothing`, `clearGuest empties every guest key and leaves the colour`.
-- [ ] **Step 2: Run** `npx vitest run src/lib/session src/lib/puzzle src/lib/account/guest.test.ts`. Expected: the new tests FAIL and the existing ones PASS.
-- [ ] **Step 3: Implement** the module changes and `guest.ts`.
-- [ ] **Step 4: Run** `npx vitest run src/lib/session src/lib/puzzle src/lib/account`. Expected: all PASS.
-- [ ] **Step 5: Commit** `git add src/lib && git commit -m "feat: read and write history on the account when signed in"`
+- [x] **Step 2: Run** `npx vitest run src/lib/session src/lib/puzzle src/lib/account/guest.test.ts`. Expected: the new tests FAIL and the existing ones PASS.
+- [x] **Step 3: Implement** the module changes and `guest.ts`.
+- [x] **Step 4: Run** `npx vitest run src/lib/session src/lib/puzzle src/lib/account`. Expected: all PASS.
+- [x] **Step 5: Commit** `git add src/lib && git commit -m "feat: read and write history on the account when signed in"`
 
 ---
 
@@ -245,17 +245,17 @@ Enable RLS on all four. `grant select, insert, update, delete ... to service_rol
   - `flushAccount(userId)`: one flush at a time per tab (keep a module-level promise and return it if one is running). `takeQueue(userId)`, then `callHistory` with `merge` if there's something to send, otherwise `load`. Then `finishInflight(userId, ok)`. On success, `writeAccount({userId, history: mergeHistory(response, readQueue(userId) ?? {})})` so changes still queued keep showing. Returns `ok`.
   - `resetAccountHistory()`: needs a signed-in session and `navigator.onLine`, then `await flushAccount` must return true, then `callHistory({action: "reset"})`, then `writeAccount` with the result.
   - `signOutAccount()`: tries `flushAccount` (a failure leaves the queue for that account), then `writeAccount(null)` and `supabase.auth.signOut()`.
-- [ ] **Step 1: Write the failing tests.** Mock `@/lib/online/client` with `vi.mock` so `onlineClient()` returns a fake whose `auth.getSession` gives `{session: {access_token: "t", user: {id: "a"}}}` and whose `auth.signOut` is a spy. Stub `fetch`, `localStorage`, `window` and `crypto.randomUUID`. Tests:
+- [x] **Step 1: Write the failing tests.** Mock `@/lib/online/client` with `vi.mock` so `onlineClient()` returns a fake whose `auth.getSession` gives `{session: {access_token: "t", user: {id: "a"}}}` and whose `auth.signOut` is a spy. Stub `fetch`, `localStorage`, `window` and `crypto.randomUUID`. Tests:
   - `uploads guest data on sign-in and clears it`: with a guest game in storage, `syncAccount("a")` sends a merge whose bundle has the game. Afterwards the guest keys are empty and `readAccount().history` equals the stubbed response.
   - `keeps guest data queued for the account when the upload fails`: fetch rejects, so the guest keys are empty, `readQueue("a")` has the game, `readAccount().history.games` still shows it, and `syncAccount` resolves false.
   - `never sends another account's queue`: with a queue for `"b"`, `syncAccount("a")` sends no `"b"` data, and `readQueue("b")` is unchanged.
   - `keeps changes queued during a flush`: start `flushAccount("a")` with fetch held on a pending promise, call `queueChange({games: [g2]})`, then resolve the fetch with a history that lacks `g2`. `readQueue("a").games` has `g2` and `readAccount().history.games` has `g2`.
   - `reset refuses while offline`: with `navigator.onLine` false, it rejects with `RESET NEEDS A CONNECTION.` and fetch is not called.
   - `sign-out clears the account copy`: after `signOutAccount()`, `readAccount()` is null and `signOut` was called.
-- [ ] **Step 2: Run** `npx vitest run src/lib/account/sync.test.ts`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `sync.ts`.
-- [ ] **Step 4: Run** `npx vitest run src/lib/account`. Expected: all PASS.
-- [ ] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: sync account history with the server"`
+- [x] **Step 2: Run** `npx vitest run src/lib/account/sync.test.ts`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement** `sync.ts`.
+- [x] **Step 4: Run** `npx vitest run src/lib/account`. Expected: all PASS.
+- [x] **Step 5: Commit** `git add src/lib/account && git commit -m "feat: sync account history with the server"`
 
 ---
 
@@ -279,10 +279,10 @@ Behaviour:
   - Signed out, it keeps today's copy and `clearProfile()`.
 - `account-section.tsx`: SIGN OUT calls `signOutAccount().then(refresh)`.
 
-- [ ] **Step 1: Implement** the component and edits above.
-- [ ] **Step 2: Run** `npx tsc --noEmit && npx eslint src && npx vitest run --exclude '**/*.integration.test.ts'`. Expected: no type or lint errors, and all unit tests pass.
-- [ ] **Step 3: Run** `npm run build`. Expected: build succeeds.
-- [ ] **Step 4: Check it by hand** against local Supabase (Task 2 Step 7 setup), at `http://localhost:3123`. Use one browser profile. Local Supabase catches sign-in emails in its mail viewer at `http://localhost:54324`, so no real email is sent. Read each code there:
+- [x] **Step 1: Implement** the component and edits above.
+- [x] **Step 2: Run** `npx tsc --noEmit && npx eslint src && npx vitest run --exclude '**/*.integration.test.ts'`. Expected: no type or lint errors, and all unit tests pass.
+- [x] **Step 3: Run** `npm run build`. Expected: build succeeds.
+- [x] **Step 4: Check it by hand** against local Supabase (Task 2 Step 7 setup), at `http://localhost:3123`. Use one browser profile. Local Supabase catches sign-in emails in its mail viewer at `http://localhost:54324`, so no real email is sent. Read each code there:
   1. Signed out, finish one Easy game and save its review. The profile shows 1 game.
   2. Sign in as user A. The profile still shows 1 game and the subtitle says SAVED TO YOUR ACCOUNT. In devtools, the `big2.games.v1` key is gone.
   3. Finish another game. The profile shows 2 games.
@@ -291,12 +291,12 @@ Behaviour:
   6. Sign out, then sign in as user B. The profile is empty, so none of A's games leaked.
   7. As A, press RESET STATS, then DELETE. Games go to 0 and the saved review is still listed.
   8. Turn devtools to Offline, finish a game, turn back Online. After a reload the game is still there.
-- [ ] **Step 5: Commit** `git add src && git commit -m "feat: save profile history to the signed-in account"`
+- [x] **Step 5: Commit** `git add src && git commit -m "feat: save profile history to the signed-in account"`
 
 ---
 
 ### Task 7: Ship
 
-- [ ] **Step 1:** Push `account-history` and open a PR whose test plan lists Task 2 Step 7 and Task 6 Step 4.
-- [ ] **Step 2:** Once the PR is approved, and before merging, apply the migration to the hosted project from `web/`: `supabase link --project-ref pqdrzoqabonimxgkmpmm` then `supabase db push`. Expected: `20261109000000_account_history.sql` applied.
-- [ ] **Step 3:** After the production deploy, sign in on `https://big2-app.vercel.app/profile` in a browser that already holds history. The profile keeps its games, and the subtitle says SAVED TO YOUR ACCOUNT.
+- [x] **Step 1:** Push `account-history` and open a PR whose test plan lists Task 2 Step 7 and Task 6 Step 4.
+- [x] **Step 2:** Once the PR is approved, and before merging, apply the migration to the hosted project from `web/`: `supabase link --project-ref pqdrzoqabonimxgkmpmm` then `supabase db push`. Expected: `20261109000000_account_history.sql` applied.
+- [x] **Step 3:** After the production deploy, sign in on `https://big2-app.vercel.app/profile` in a browser that already holds history. The profile keeps its games, and the subtitle says SAVED TO YOUR ACCOUNT.
