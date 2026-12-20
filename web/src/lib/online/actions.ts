@@ -7,7 +7,7 @@ import type { Card } from "@/lib/engine/cards";
 import { type GameState, applyMove, deal } from "@/lib/engine/game";
 import { type Rules, isStandard, parseRules } from "@/lib/engine/rules";
 import {
-  type Seat, autoMove, canTakeOver, nextDeadline, roomCode, runBots, statsDelta,
+  type Seat, autoMove, canTakeOver, nextDeadline, roomCode, runBots,
 } from "./room-logic";
 import { HttpError, type LoadedRoom, admin, loadRoom, saveGame, serverBot } from "./server";
 
@@ -96,31 +96,10 @@ function dealFor(loaded: LoadedRoom): GameState {
 }
 
 /** Bots move, the timer is set, and a finished game is scored, then everything is saved. */
-async function advance(loaded: LoadedRoom, state: GameState, expectedVersion: number | null) {
+async function advance(loaded: LoadedRoom, state: GameState, expectedVersion: number | null, next = false) {
   const after = await runBots(state, loaded.seats, serverBot(loaded.room.difficulty));
   const now = Date.now();
-  await saveGame(loaded, after, nextDeadline(after, loaded.seats, loaded.room.turn_seconds, now), expectedVersion);
-  if (after.winner !== null) await finishGame(loaded, after.winner);
-}
-
-async function finishGame(loaded: LoadedRoom, winner: number) {
-  const { room, seats } = loaded;
-  const wins = room.wins.map((w, s) => (s === winner ? w + 1 : w));
-  const over = room.game_index + 1 >= room.games;
-  const most = Math.max(...wins);
-  const matchWinners = over && room.games > 1 ? wins.flatMap((w, s) => (w === most ? [s] : [])) : null;
-  check(await admin().from("rooms").update({ wins, status: over ? "finished" : "playing" }).eq("id", room.id));
-  for (const d of statsDelta(seats, winner, matchWinners)) {
-    const current = check(await admin().from("player_stats").select("*").eq("user_id", d.userId).maybeSingle()) as
-      { games: number; wins: number; matches: number; match_wins: number } | null;
-    check(await admin().from("player_stats").upsert({
-      user_id: d.userId,
-      games: (current?.games ?? 0) + d.games,
-      wins: (current?.wins ?? 0) + d.wins,
-      matches: (current?.matches ?? 0) + d.matches,
-      match_wins: (current?.match_wins ?? 0) + d.matchWins,
-    }));
-  }
+  await saveGame(loaded, after, nextDeadline(after, loaded.seats, loaded.room.turn_seconds, now), expectedVersion, next);
 }
 
 export async function startRoom(user: User, roomId: string) {
@@ -148,9 +127,10 @@ export async function nextRoomGame(user: User, roomId: string) {
   if (loaded.room.status !== "playing" || !loaded.game || loaded.game.state.winner === null) {
     throw new HttpError(409, "The current game is not over yet.");
   }
-  check(await admin().from("rooms").update({ game_index: loaded.room.game_index + 1 }).eq("id", roomId));
-  loaded.room.game_index += 1;
-  await advance(loaded, dealFor(loaded), loaded.game.version);
+  if (loaded.room.game_index + 1 >= loaded.room.games) {
+    throw new HttpError(409, "The match is over.");
+  }
+  await advance(loaded, dealFor(loaded), loaded.game.version, true);
 }
 
 export async function makeMove(user: User, roomId: string, cards: Card[]) {

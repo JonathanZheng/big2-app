@@ -173,9 +173,10 @@ describe("saveGame", () => {
     const { saveGame } = await server();
     await saveGame(loaded, state, Date.parse("2026-01-01T00:00:30.000Z"), 3);
     const [params] = args(db.queries[0], "rpc") as [Record<string, unknown>];
-    expect(db.queries[0].table).toBe("rpc:save_room_game");
+    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
     expect(params.p_room).toBe("r1");
     expect(params.p_expected).toBe(3);
+    expect(params).toMatchObject({ p_index: 0, p_next: false });
     expect(params.p_game).toMatchObject({ current: state.current, first_move: true, turn_deadline: "2026-01-01T00:00:30.000Z" });
     expect(params.p_hands).toEqual(state.hands.map((cards, seat) => ({ seat, user_id: seats[seat].userId, cards })));
   });

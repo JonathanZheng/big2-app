@@ -3,7 +3,7 @@ import { greedyMove } from "@/lib/bots/greedy";
 import { type GameState, applyMove, deal, mulberry32 } from "@/lib/engine/game";
 import { legalMoves } from "@/lib/engine/legal";
 import {
-  TAKEOVER_AFTER_MS, type Seat, autoMove, canTakeOver, joinState, nextDeadline, roomCode, runBots, splitState, statsDelta,
+  TAKEOVER_AFTER_MS, type Seat, autoMove, canTakeOver, joinState, nextDeadline, roomCode, runBots, splitState,
 } from "./room-logic";
 
 const seat = (n: number, over: Partial<Seat> = {}): Seat => ({
@@ -87,23 +87,6 @@ describe("roomCode", () => {
   });
 });
 
-describe("statsDelta", () => {
-  const seats = [seat(0), seat(1), seat(2, { userId: null, bot: true }), seat(3, { bot: true })];
-
-  it("counts a finished game for every person who sat in the room", () => {
-    const delta = statsDelta(seats, 1, null);
-    expect(delta).toEqual([
-      { userId: "u0", games: 1, wins: 0, matches: 0, matchWins: 0 },
-      { userId: "u1", games: 1, wins: 1, matches: 0, matchWins: 0 },
-      { userId: "u3", games: 1, wins: 0, matches: 0, matchWins: 0 },
-    ]);
-  });
-
-  it("adds the match when it ends, with every tied winner", () => {
-    const delta = statsDelta(seats, 0, [0, 3]);
-    expect(delta.map((d) => [d.userId, d.matches, d.matchWins])).toEqual([["u0", 1, 1], ["u1", 1, 0], ["u3", 1, 1]]);
-  });
-});
 
 describe("canTakeOver without contact", () => {
   it("counts a player who has never checked in as away", () => {

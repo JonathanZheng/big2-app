@@ -104,10 +104,12 @@ export async function loadRoom(roomId: string): Promise<LoadedRoom> {
  * The game and the hands are saved together in one transaction.
  */
 export async function saveGame(
-  room: LoadedRoom, state: GameState, deadline: number | null, expectedVersion: number | null,
+  room: LoadedRoom, state: GameState, deadline: number | null, expectedVersion: number | null, next = false,
 ): Promise<void> {
   const { publicGame, hands } = splitState(state, deadline);
-  const saved = check(await admin().rpc("save_room_game", {
+  const saved = check(await admin().rpc("commit_room_turn", {
+    p_index: room.room.game_index,
+    p_next: next,
     p_room: room.room.id,
     p_expected: expectedVersion,
     p_game: {
