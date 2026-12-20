@@ -184,6 +184,7 @@ describe("saveGame", () => {
     reply = { data: true };
     const { saveGame } = await server();
     await saveGame(loaded, deal(mulberry32(5)), null, null);
+    expect(db.queries[0].table).toBe("rpc:start_room_game");
     const [params] = args(db.queries[0], "rpc") as [{ p_game: { turn_deadline: unknown } }];
     expect(params.p_game.turn_deadline).toBeNull();
   });

@@ -124,21 +124,13 @@ async function finishGame(loaded: LoadedRoom, winner: number) {
 }
 
 export async function startRoom(user: User, roomId: string) {
-  requireHost(await loadRoom(roomId), user);
-  // Claim the lobby first, so only one press of START deals.
-  const claimed = check(await admin().from("rooms").update({ status: "playing" })
-    .eq("id", roomId).eq("status", "lobby").select("id")) as unknown[];
-  if (claimed.length === 0) throw new HttpError(409, "The game has already started.");
-  // Empty seats become bots. Someone may still sit down in one first.
-  const seats = (await loadRoom(roomId)).seats;
-  let botNumber = 0;
-  for (const s of seats) {
-    if (s.userId !== null) continue;
-    botNumber += 1;
-    check(await admin().from("room_seats").update({ bot: true, display_name: `Bot ${botNumber}` })
-      .eq("room_id", roomId).eq("seat", s.seat).is("user_id", null));
-  }
-  const ready = await loadRoom(roomId);
+  const loaded = await loadRoom(roomId);
+  requireHost(loaded, user);
+  if (loaded.room.status !== "lobby") throw new HttpError(409, "The game has already started.");
+  // Simulate the opening locally. The initial save checks for late joins and
+  // commits the bots, room status and deal together.
+  const seats = loaded.seats.map((s) => s.userId === null ? { ...s, bot: true } : s);
+  const ready = { ...loaded, seats };
   await advance(ready, dealFor(ready), null);
 }
 
