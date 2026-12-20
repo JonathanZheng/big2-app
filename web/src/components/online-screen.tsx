@@ -16,6 +16,7 @@ import { RULE_CHOICES, type Rules, STANDARD_RULES, houseRuleTags, isStandard, pa
 import { sortHand, keepOrder } from "@/lib/hand/sort";
 import { rankAdvice } from "@/lib/model/advice";
 import { ModelClient } from "@/lib/model/client";
+import { watchTurn } from "@/lib/online/turn-reporter";
 import { OnlineError, callOnline, onlineClient } from "@/lib/online/client";
 import { TAKEOVER_AFTER_MS } from "@/lib/online/room-logic";
 import { playSound } from "@/lib/sound/play";
@@ -244,12 +245,12 @@ function Room({ roomId, account, onLeave }: { roomId: string; account: Account; 
 
   const deadline = game?.turn_deadline ? Date.parse(game.turn_deadline) : null;
   const secondsLeft = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
-  const reported = useRef<number | null>(null);
+  const turnSeconds = room?.turn_seconds;
   useEffect(() => {
-    if (deadline === null || now < deadline || reported.current === deadline) return;
-    reported.current = deadline;
-    void callOnline("timeout", { roomId }).then(() => reload(), () => undefined);
-  }, [deadline, now, reload, roomId]);
+    if (deadline === null || !turnSeconds) return;
+    return watchTurn(deadline, turnSeconds,
+      () => callOnline("timeout", { roomId }, AbortSignal.timeout(10000)), reload);
+  }, [deadline, turnSeconds, reload, roomId]);
   useGameSounds(state, me);
 
   if (missing) {
