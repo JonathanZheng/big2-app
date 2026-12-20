@@ -271,6 +271,7 @@ describe("nextRoomGame", () => {
   it("waits for the current game to end", async () => {
     for (const l of [
       loaded({ room: room({ status: "lobby" }), game: over }),
+      loaded({ room: room({ games: 3, game_index: 2 }), game: over }),
       loaded({ game: null }),
       loaded({ game: { ...over, state: lastCard } }),
     ]) {
@@ -282,9 +283,10 @@ describe("nextRoomGame", () => {
   it("moves to the next game and deals it against the current version", async () => {
     mocks.loadRoom.mockResolvedValue(loaded({ room: room({ games: 3, game_index: 1 }), game: over }));
     await nextRoomGame(user(), "r1");
-    expect(args(found("rooms", "update")[0], "update")).toEqual([{ game_index: 2 }]);
+    expect(found("rooms", "update")).toHaveLength(0);
     const [passed, state, , expected] = mocks.saveGame.mock.calls[0] as unknown as [LoadedRoom, GameState, unknown, number];
-    expect(passed.room.game_index).toBe(2);
+    expect(passed.room.game_index).toBe(1);
+    expect(mocks.saveGame).toHaveBeenCalledWith(passed, state, null, 4, true);
     expect(state.hands.every((h) => h.length === 13)).toBe(true);
     expect(expected).toBe(4);
   });
@@ -335,32 +337,11 @@ describe("makeMove", () => {
     expect(expected).toBe(2);
   });
 
-  it("scores a single game when the last card is played", async () => {
+  it("sends the winning move without separate score writes", async () => {
     mocks.loadRoom.mockResolvedValue(playing(lastCard));
-    respond = (q) => (is(q, "player_stats", "select") && args(q, "eq")?.[1] === "u1" ? { data: { games: 4, wins: 1, matches: 2, match_wins: 1 } } : {});
     await makeMove(user(), "r1", [51]);
-    expect(args(found("rooms", "update")[0], "update")).toEqual([{ wins: [1, 0, 0, 0], status: "finished" }]);
-    const upserts = found("player_stats", "upsert").map((q) => args(q, "upsert")?.[0]);
-    expect(upserts).toEqual([
-      { user_id: "u0", games: 1, wins: 1, matches: 0, match_wins: 0 },
-      { user_id: "u1", games: 5, wins: 1, matches: 2, match_wins: 1 },
-      { user_id: "u2", games: 1, wins: 0, matches: 0, match_wins: 0 },
-      { user_id: "u3", games: 1, wins: 0, matches: 0, match_wins: 0 },
-    ]);
-  });
-
-  it("keeps a match going until its last game, then credits every seat with the most wins", async () => {
-    mocks.loadRoom.mockResolvedValue(playing(lastCard, { room: room({ games: 3, game_index: 0 }) }));
-    await makeMove(user(), "r1", [51]);
-    expect(args(found("rooms", "update")[0], "update")).toEqual([{ wins: [1, 0, 0, 0], status: "playing" }]);
-    expect(found("player_stats", "upsert").every((q) => (args(q, "upsert")?.[0] as { matches: number }).matches === 0)).toBe(true);
-
-    db.queries.length = 0;
-    mocks.loadRoom.mockResolvedValue(playing(lastCard, { room: room({ games: 3, game_index: 2, wins: [0, 1, 0, 0] }) }));
-    await makeMove(user(), "r1", [51]);
-    expect(args(found("rooms", "update")[0], "update")).toEqual([{ wins: [1, 1, 0, 0], status: "finished" }]);
-    const matchWins = found("player_stats", "upsert").map((q) => (args(q, "upsert")?.[0] as { match_wins: number }).match_wins);
-    expect(matchWins).toEqual([1, 1, 0, 0]);
+    expect(mocks.saveGame).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ winner: 0 }), null, 2, false);
+    expect(db.queries).toHaveLength(0);
   });
 });
 

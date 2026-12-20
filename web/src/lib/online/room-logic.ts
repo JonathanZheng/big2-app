@@ -98,26 +98,3 @@ const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export function roomCode(rng: () => number): string {
   return Array.from({ length: 6 }, () => CODE_LETTERS[Math.floor(rng() * CODE_LETTERS.length)]).join("");
 }
-
-export interface StatsDelta {
-  userId: string;
-  games: number;
-  wins: number;
-  matches: number;
-  matchWins: number;
-}
-
-/**
- * What a finished game adds to each person who sat in the room, including
- * anyone whose seat a bot took over. `matchWinners` is null unless the game
- * ended a match of several games.
- */
-export function statsDelta(seats: Seat[], winner: number, matchWinners: number[] | null): StatsDelta[] {
-  return seats.flatMap((s) => (s.userId === null ? [] : [{
-    userId: s.userId,
-    games: 1,
-    wins: s.seat === winner ? 1 : 0,
-    matches: matchWinners === null ? 0 : 1,
-    matchWins: matchWinners?.includes(s.seat) ? 1 : 0,
-  }]));
-}

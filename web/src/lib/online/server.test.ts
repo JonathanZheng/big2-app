@@ -173,9 +173,10 @@ describe("saveGame", () => {
     const { saveGame } = await server();
     await saveGame(loaded, state, Date.parse("2026-01-01T00:00:30.000Z"), 3);
     const [params] = args(db.queries[0], "rpc") as [Record<string, unknown>];
-    expect(db.queries[0].table).toBe("rpc:save_room_game");
+    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
     expect(params.p_room).toBe("r1");
     expect(params.p_expected).toBe(3);
+    expect(params).toMatchObject({ p_index: 0, p_next: false });
     expect(params.p_game).toMatchObject({ current: state.current, first_move: true, turn_deadline: "2026-01-01T00:00:30.000Z" });
     expect(params.p_hands).toEqual(state.hands.map((cards, seat) => ({ seat, user_id: seats[seat].userId, cards })));
   });
@@ -186,7 +187,16 @@ describe("saveGame", () => {
     await saveGame(loaded, deal(mulberry32(5)), null, null);
     expect(db.queries[0].table).toBe("rpc:start_room_game");
     const [params] = args(db.queries[0], "rpc") as [{ p_game: { turn_deadline: unknown } }];
+    expect(Object.keys(params).sort()).toEqual(["p_game", "p_hands", "p_room"]);
     expect(params.p_game.turn_deadline).toBeNull();
+  });
+
+  it("sends NEXT with both the round and game version", async () => {
+    reply = { data: true };
+    const { saveGame } = await server();
+    await saveGame(loaded, deal(mulberry32(5)), null, 7, true);
+    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
+    expect(args(db.queries[0], "rpc")?.[0]).toMatchObject({ p_expected: 7, p_index: 0, p_next: true });
   });
 
   it("refuses with 409 when someone else saved first", async () => {

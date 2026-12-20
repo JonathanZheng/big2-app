@@ -369,7 +369,7 @@ function Room({ roomId, account, onLeave }: { roomId: string; account: Account; 
   const legalKeys = new Set(legal.map(key));
   const shown = keepOrder(order.length ? order : sortHand(hand, "rank"), hand);
   const others = [1, 2, 3].map((r) => (me + r) % 4);
-  const matchOver = room.status === "finished";
+  const matchOver = room.status === "finished" || (game.winner !== null && room.game_index + 1 >= room.games);
 
   async function play(cards: Card[]) {
     if (await send("move", { cards })) {
