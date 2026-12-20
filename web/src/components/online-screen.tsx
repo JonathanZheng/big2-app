@@ -165,14 +165,16 @@ function Lobby({ account, joinCode, onEnter }: { account: Account; joinCode: str
   );
 }
 
-function useRoom(roomId: string, userId: string) {
-  const [room, setRoom] = useState<RoomView | null>(null);
-  const [seats, setSeats] = useState<SeatView[]>([]);
-  const [game, setGame] = useState<GameView | null>(null);
-  const [hand, setHand] = useState<Card[]>([]);
-  const [missing, setMissing] = useState(false);
-
-  const reload = useCallback(async () => {
+export async function reloadRoom(roomId: string, userId: string, {
+  setRoom, setSeats, setGame, setHand, setMissing,
+}: {
+  setRoom: (room: RoomView | null) => void;
+  setSeats: (seats: SeatView[]) => void;
+  setGame: (game: GameView | null) => void;
+  setHand: (hand: Card[]) => void;
+  setMissing: (missing: boolean) => void;
+}) {
+  try {
     const supabase = onlineClient()!;
     const [r, s, g, h] = await Promise.all([
       supabase.from("rooms").select("*").eq("id", roomId).maybeSingle(),
@@ -180,12 +182,48 @@ function useRoom(roomId: string, userId: string) {
       supabase.from("room_games").select("*").eq("room_id", roomId).maybeSingle(),
       supabase.from("room_hands").select("cards").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
     ]);
-    if (!r.data) return setMissing(true);
+    if (r.error) return false;
+    if (!r.data) {
+      setMissing(true);
+      setRoom(null);
+      setGame(null);
+      setSeats([]);
+      setHand([]);
+      return true;
+    }
+    // Publish only complete snapshots so failed reads cannot erase a hand or seat.
+    if (s.error || g.error || h.error) return false;
+    setMissing(false);
     setRoom(r.data as RoomView);
     setSeats((s.data ?? []) as SeatView[]);
     setGame((g.data ?? null) as GameView | null);
-    setHand(((h.data as { cards: Card[] } | null)?.cards ?? []));
+    setHand((h.data as { cards: Card[] } | null)?.cards ?? []);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function useRoom(roomId: string, userId: string) {
+  const [room, setRoom] = useState<RoomView | null>(null);
+  const [seats, setSeats] = useState<SeatView[]>([]);
+  const [game, setGame] = useState<GameView | null>(null);
+  const [hand, setHand] = useState<Card[]>([]);
+  const [missing, setMissing] = useState(false);
+
+  const [retry, setRetry] = useState(false);
+  const reload = useCallback(async () => {
+    const loaded = await reloadRoom(roomId, userId, {
+      setRoom, setSeats, setGame, setHand, setMissing,
+    });
+    setRetry(!loaded);
   }, [roomId, userId]);
+
+  useEffect(() => {
+    if (!retry) return;
+    const timer = setInterval(() => void reload(), 5000);
+    return () => clearInterval(timer);
+  }, [reload, retry]);
 
   useEffect(() => {
     const supabase = onlineClient()!;
