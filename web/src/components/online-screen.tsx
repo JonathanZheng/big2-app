@@ -166,14 +166,21 @@ function Lobby({ account, joinCode, onEnter }: { account: Account; joinCode: str
 }
 
 export async function reloadRoom(roomId: string, userId: string, {
-  setRoom, setSeats, setGame, setHand, setMissing,
+  setRoom, setSeats, setGame, setHand, setMissing, generation, setRetry,
 }: {
+  generation: { current: number };
+  setRetry: (request: number) => void;
   setRoom: (room: RoomView | null) => void;
   setSeats: (seats: SeatView[]) => void;
   setGame: (game: GameView | null) => void;
   setHand: (hand: Card[]) => void;
   setMissing: (missing: boolean) => void;
 }) {
+  const request = ++generation.current;
+  const failed = () => {
+    if (request === generation.current) setRetry(request);
+    return false;
+  };
   try {
     const supabase = onlineClient()!;
     const [r, s, g, h] = await Promise.all([
@@ -182,7 +189,10 @@ export async function reloadRoom(roomId: string, userId: string, {
       supabase.from("room_games").select("*").eq("room_id", roomId).maybeSingle(),
       supabase.from("room_hands").select("cards").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
     ]);
-    if (r.error) return false;
+    // A more recent realtime refresh or action supersedes this read.
+    if (request !== generation.current) return;
+    if (r.error || (r.data && (s.error || g.error || h.error))) return failed();
+    setRetry(0);
     if (!r.data) {
       setMissing(true);
       setRoom(null);
@@ -192,7 +202,6 @@ export async function reloadRoom(roomId: string, userId: string, {
       return true;
     }
     // Publish only complete snapshots so failed reads cannot erase a hand or seat.
-    if (s.error || g.error || h.error) return false;
     setMissing(false);
     setRoom(r.data as RoomView);
     setSeats((s.data ?? []) as SeatView[]);
@@ -200,7 +209,7 @@ export async function reloadRoom(roomId: string, userId: string, {
     setHand((h.data as { cards: Card[] } | null)?.cards ?? []);
     return true;
   } catch {
-    return false;
+    return failed();
   }
 }
 
@@ -211,18 +220,21 @@ function useRoom(roomId: string, userId: string) {
   const [hand, setHand] = useState<Card[]>([]);
   const [missing, setMissing] = useState(false);
 
-  const [retry, setRetry] = useState(false);
+  const generation = useRef(0);
+  const [retry, setRetry] = useState(0);
   const reload = useCallback(async () => {
-    const loaded = await reloadRoom(roomId, userId, {
-      setRoom, setSeats, setGame, setHand, setMissing,
+    await reloadRoom(roomId, userId, {
+      setRoom, setSeats, setGame, setHand, setMissing, generation, setRetry,
     });
-    setRetry(!loaded);
   }, [roomId, userId]);
 
   useEffect(() => {
     if (!retry) return;
-    const timer = setInterval(() => void reload(), 5000);
-    return () => clearInterval(timer);
+    // Schedule one retry per failure so a slow retry can finish.
+    const timer = setTimeout(() => {
+      if (retry === generation.current) void reload();
+    }, 5000);
+    return () => clearTimeout(timer);
   }, [reload, retry]);
 
   useEffect(() => {
