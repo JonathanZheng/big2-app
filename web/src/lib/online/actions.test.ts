@@ -293,6 +293,12 @@ describe("nextRoomGame", () => {
 });
 
 describe("makeMove", () => {
+  it.each([0, 1000])("rejects a legal winning move %i ms past expiry", async (late) => {
+    mocks.loadRoom.mockResolvedValue(loaded({ game: { version: 2, state: lastCard, deadline: Date.now() - late } }));
+    await expect(makeMove(user(), "r1", [51])).rejects.toMatchObject({ status: 409 });
+    expect(mocks.saveGame).not.toHaveBeenCalled();
+  });
+
   const playing = (state: GameState, over: Partial<LoadedRoom> = {}) =>
     loaded({ game: { version: 2, state, deadline: null }, ...over });
 

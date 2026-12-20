@@ -15,7 +15,7 @@ export function onlineClient(): SupabaseClient | null {
 export class OnlineError extends Error {}
 
 /** Send one action to the server as the signed-in player. */
-export async function callOnline<T = { ok: true }>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+export async function callOnline<T = { ok: true }>(action: string, payload: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const supabase = onlineClient();
   if (!supabase) throw new OnlineError("Online play is not set up on this site.");
   const { data } = await supabase.auth.getSession();
@@ -25,6 +25,7 @@ export async function callOnline<T = { ok: true }>(action: string, payload: Reco
   try {
     response = await fetch("/api/online", {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ action, ...payload }),
     });
