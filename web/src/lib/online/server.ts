@@ -107,11 +107,10 @@ export async function saveGame(
   room: LoadedRoom, state: GameState, deadline: number | null, expectedVersion: number | null, next = false,
 ): Promise<void> {
   const { publicGame, hands } = splitState(state, deadline);
-  const saved = check(await admin().rpc("commit_room_turn", {
-    p_index: room.room.game_index,
-    p_next: next,
+  const rpc = expectedVersion === null ? "start_room_game" : "commit_room_turn";
+  const saved = check(await admin().rpc(rpc, {
     p_room: room.room.id,
-    p_expected: expectedVersion,
+    ...(expectedVersion === null ? {} : { p_expected: expectedVersion, p_index: room.room.game_index, p_next: next }),
     p_game: {
       current: publicGame.current,
       first_move: publicGame.firstMove,

@@ -185,8 +185,18 @@ describe("saveGame", () => {
     reply = { data: true };
     const { saveGame } = await server();
     await saveGame(loaded, deal(mulberry32(5)), null, null);
+    expect(db.queries[0].table).toBe("rpc:start_room_game");
     const [params] = args(db.queries[0], "rpc") as [{ p_game: { turn_deadline: unknown } }];
+    expect(Object.keys(params).sort()).toEqual(["p_game", "p_hands", "p_room"]);
     expect(params.p_game.turn_deadline).toBeNull();
+  });
+
+  it("sends NEXT with both the round and game version", async () => {
+    reply = { data: true };
+    const { saveGame } = await server();
+    await saveGame(loaded, deal(mulberry32(5)), null, 7, true);
+    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
+    expect(args(db.queries[0], "rpc")?.[0]).toMatchObject({ p_expected: 7, p_index: 0, p_next: true });
   });
 
   it("refuses with 409 when someone else saved first", async () => {
