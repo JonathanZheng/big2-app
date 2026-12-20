@@ -212,26 +212,27 @@ describe("startRoom", () => {
     await expect(startRoom(user("u1"), "r1")).rejects.toMatchObject({ status: 403 });
   });
 
-  it("deals only once when START is pressed twice", async () => {
-    mocks.loadRoom.mockResolvedValue(loaded({ room: room({ status: "lobby" }) }));
-    respond = (q) => (is(q, "rooms", "update") ? { data: [] } : {});
+  it("keeps START retryable after a failed deal and rejects a duplicate after success", async () => {
+    const lobby = loaded({ room: room({ status: "lobby" }) });
+    mocks.loadRoom.mockResolvedValue(lobby);
+    respond = () => ({ data: [{ id: "r1" }] });
+    mocks.saveGame.mockRejectedValueOnce(new Error("deal failed"));
+    await expect(startRoom(user(), "r1")).rejects.toThrow("deal failed");
+    expect(found("rooms", "update")).toHaveLength(0);
+    await startRoom(user(), "r1");
+    mocks.loadRoom.mockResolvedValue(loaded());
     await expect(startRoom(user(), "r1")).rejects.toMatchObject({ status: 409 });
+    expect(mocks.saveGame).toHaveBeenCalledTimes(2);
   });
 
-  it("fills empty seats with numbered bots, deals and lets the bots play", async () => {
+  it("prepares bots without writing seats before the initial deal", async () => {
     const seats = [seat(0), seat(1, { userId: null }), seat(2), seat(3, { userId: null })];
-    const botted = seats.map((s) => (s.userId === null ? { ...s, bot: true } : s));
-    mocks.loadRoom
-      .mockResolvedValueOnce(loaded({ room: room({ status: "lobby" }), seats }))
-      .mockResolvedValueOnce(loaded({ seats }))
-      .mockResolvedValueOnce(loaded({ seats: botted }));
-    respond = (q) => (is(q, "rooms", "update") ? { data: [{ id: "r1" }] } : {});
+    mocks.loadRoom.mockResolvedValue(loaded({ room: room({ status: "lobby" }), seats }));
     await startRoom(user(), "r1");
-    const names = found("room_seats", "update").map((q) => [args(q, "update")?.[0], args(q, "eq")]);
-    expect(names).toEqual([
-      [{ bot: true, display_name: "Bot 1" }, ["room_id", "r1"]],
-      [{ bot: true, display_name: "Bot 2" }, ["room_id", "r1"]],
-    ]);
+    expect(found("room_seats", "update")).toHaveLength(0);
+    const [ready] = mocks.saveGame.mock.calls[0] as unknown as [LoadedRoom];
+    const botted = ready.seats;
+    expect(botted.filter((s) => s.bot).map((s) => s.seat)).toEqual([1, 3]);
     expect(mocks.saveGame).toHaveBeenCalledTimes(1);
     const [, state, , expected] = mocks.saveGame.mock.calls[0] as unknown as [LoadedRoom, GameState, number | null, number | null];
     expect(expected).toBeNull();
