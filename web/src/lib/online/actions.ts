@@ -125,11 +125,12 @@ export async function nextRoomGame(user: User, roomId: string) {
   await advance(loaded, dealFor(loaded), loaded.game.version, true);
 }
 
-export async function makeMove(user: User, roomId: string, cards: Card[]) {
+export async function makeMove(user: User, roomId: string, cards: Card[], gameIndex: number, version: number) {
   const loaded = await loadRoom(roomId);
   const seat = seatOf(loaded, user);
   const game = loaded.game;
   if (!game || game.state.winner !== null) throw new HttpError(409, "There is no game in progress.");
+  if (loaded.room.game_index !== gameIndex || game.version !== version) throw new HttpError(409, "The turn changed. Refresh and try again.");
   if (game.state.current !== seat.seat || seat.bot) throw new HttpError(409, "It is not your turn.");
   if (game.deadline !== null && Date.now() >= game.deadline) throw new HttpError(409, "Your turn has expired.");
   let next: GameState;

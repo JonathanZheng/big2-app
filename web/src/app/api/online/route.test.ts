@@ -95,13 +95,13 @@ describe("POST /api/online", () => {
       await expectError(await post({ action: "move", roomId: "r1", cards }), 400, "Those are not cards.");
     }
     expect(mocks.makeMove).not.toHaveBeenCalled();
-    expect(await (await post({ action: "move", roomId: "r1", cards: [0, 51] })).json()).toEqual({ ok: true });
-    expect(mocks.makeMove).toHaveBeenCalledWith(user, "r1", [0, 51]);
+    expect(await (await post({ action: "move", roomId: "r1", gameIndex: 0, version: 2, cards: [0, 51] })).json()).toEqual({ ok: true });
+    expect(mocks.makeMove).toHaveBeenCalledWith(user, "r1", [0, 51], 0, 2);
   });
 
   it("returns an action's refusal with its status", async () => {
     mocks.makeMove.mockRejectedValue(new HttpError(409, "It is not your turn."));
-    await expectError(await post({ action: "move", roomId: "r1", cards: [] }), 409, "It is not your turn.");
+    await expectError(await post({ action: "move", roomId: "r1", gameIndex: 0, version: 2, cards: [] }), 409, "It is not your turn.");
   });
 
   it("logs unexpected failures and hides their details", async () => {

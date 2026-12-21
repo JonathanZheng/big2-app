@@ -124,7 +124,7 @@ describe.skipIf(!APP)("online play under concurrent requests", () => {
     };
     // Play cards if possible. When the bots opened with something unbeatable, passing is the only move.
     const move = legalMoves(state, seat).find((m) => m.length > 0) ?? [];
-    const results = await Promise.all(Array.from({ length: 5 }, () => call(mover, "move", { roomId: id, cards: move })));
+    const results = await Promise.all(Array.from({ length: 5 }, () => call(mover, "move", { roomId: id, gameIndex: 0, version: before.version, cards: move })));
     expect(statuses(results)).toEqual([200, 409, 409, 409, 409]);
     const after = await game(id);
     expect(after.version).toBe(before.version + 1);

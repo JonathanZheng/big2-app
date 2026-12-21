@@ -41,13 +41,13 @@ async function call(p: Player, action: string, body: Record<string, unknown> = {
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-async function stateFor(p: Player, roomId: string): Promise<{ state: GameState; seat: number }> {
+async function stateFor(p: Player, roomId: string): Promise<{ state: GameState; version: number; seat: number }> {
   const seats = (await p.db.from("room_seats").select("seat, user_id").eq("room_id", roomId)).data!;
   const seat = seats.find((s) => s.user_id === p.id)!.seat as number;
   const g = (await p.db.from("room_games").select("*").eq("room_id", roomId).single()).data!;
   const hand = (await p.db.from("room_hands").select("cards").eq("room_id", roomId).eq("seat", seat).single()).data!.cards as Card[];
   return {
-    seat,
+    seat, version: g.version,
     state: {
       hands: (g.counts as number[]).map((n, s) => (s === seat ? hand : Array(n).fill(-1))),
       current: g.current, firstMove: g.first_move, lastPlay: g.last_play, passes: g.passes, history: g.history, winner: g.winner,
@@ -102,9 +102,9 @@ describe.skipIf(!APP)("online play", () => {
     const { state } = await stateFor(a, roomId);
     const mover = state.current === 0 ? a : b;
     const waiter = mover === a ? b : a;
-    const { state: moverState, seat } = await stateFor(mover, roomId);
-    expect((await call(waiter, "move", { roomId, cards: legalMoves(moverState, seat)[0] })).status).toBe(409);
-    expect((await call(mover, "move", { roomId, cards: [51, 50, 49, 48] })).status).toBe(400);
+    const { state: moverState, seat, version } = await stateFor(mover, roomId);
+    expect((await call(waiter, "move", { roomId, version, gameIndex: 0, cards: legalMoves(moverState, seat)[0] })).status).toBe(409);
+    expect((await call(mover, "move", { roomId, version, gameIndex: 0, cards: [51, 50, 49, 48] })).status).toBe(400);
   });
 
   it("makes the move for a player whose time ran out, and not before", async () => {
@@ -131,12 +131,12 @@ describe.skipIf(!APP)("online play", () => {
 
   it("plays to the end and counts the game in both players' stats", async () => {
     for (let turn = 0; turn < 300; turn++) {
-      const { state, seat } = await stateFor(a, roomId);
+      const { state, seat, version } = await stateFor(a, roomId);
       if (state.winner !== null) break;
       const mover = state.current === seat ? a : b;
       const view = mover === a ? { state, seat } : await stateFor(b, roomId);
       const moves = legalMoves(view.state, view.seat);
-      const res = await call(mover, "move", { roomId, cards: moves.find((m) => m.length > 0) ?? [] });
+      const res = await call(mover, "move", { roomId, version, gameIndex: 0, cards: moves.find((m) => m.length > 0) ?? [] });
       expect(res.status).toBe(200);
     }
     const g = (await a.db.from("room_games").select("winner").eq("room_id", roomId).single()).data!;
@@ -165,14 +165,14 @@ describe.skipIf(!APP)("online play under house rules", () => {
     expect((await call(host, "start", { roomId })).status).toBe(200);
 
     for (let turn = 0; turn < 300; turn++) {
-      const { state, seat } = await stateFor(host, roomId);
+      const { state, seat, version } = await stateFor(host, roomId);
       if (state.winner !== null) break;
       const view = { ...state, rules };
       expect(state.current).toBe(seat); // bots play every other seat
       const moves = legalMoves(view, seat);
       // Prefer a play only the house rules allow, so the server must agree with them.
       const houseOnly = state.firstMove ? moves.find((m) => m.length > 0 && !m.includes(0)) : undefined;
-      const res = await call(host, "move", { roomId, cards: houseOnly ?? moves.find((m) => m.length > 0) ?? [] });
+      const res = await call(host, "move", { roomId, version, gameIndex: 0, cards: houseOnly ?? moves.find((m) => m.length > 0) ?? [] });
       expect(res.status).toBe(200);
     }
     const g = (await host.db.from("room_games").select("winner, history").eq("room_id", roomId).single()).data!;
