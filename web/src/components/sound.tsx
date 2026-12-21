@@ -19,7 +19,7 @@ export function SoundToggle({ className = "" }: { className?: string }) {
         setSoundOn(!on);
         if (!on) playSound("select");
       }}
-      className={`border-3 border-ink font-extrabold px-3 py-1.5 min-h-9 font-mono ${on ? "bg-card" : "bg-ink text-paper"} ${className}`}
+      className={`border-3 border-ink font-extrabold px-3 py-1.5 min-h-11 font-mono ${on ? "bg-card" : "bg-ink text-paper"} ${className}`}
     >
       {on ? "SOUND ON" : "SOUND OFF"}
     </button>
