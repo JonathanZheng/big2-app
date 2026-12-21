@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdvicePanel, type AdviceStatus } from "@/components/advice-panel";
 import { Hand } from "@/components/hand";
 import { HistoryPanel } from "@/components/history-panel";
@@ -42,19 +42,40 @@ const key = (cards: Card[]) => [...cards].sort((a, b) => a - b).join(",");
 
 const button = "border-3 border-ink font-extrabold disabled:opacity-40 disabled:cursor-not-allowed";
 
-/** Keyboard shortcuts must not fire while a form control or editable text has focus. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
-}
+/** Native modal stacking keeps the table inert and restores focus on close. */
+function GameDialog({ label, alert, onDismiss, children, className = "bg-transparent" }: {
+  label: string; className?: string; alert?: boolean; onDismiss?: () => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    return () => dialog.close();
+  }, []);
 
-/** Links and ordinary buttons keep Enter for their own action. A hand card is the exception. */
-function isInteractive(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest("button, a, [role='button']");
-}
-
-function isHandCard(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest("[data-card]");
+  return (
+    <dialog ref={ref} aria-label={label} role={alert ? "alertdialog" : undefined}
+      className={`m-0 h-dvh w-full max-h-none max-w-none text-inherit backdrop:bg-transparent ${className}`}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab" || event.defaultPrevented) return;
+        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+          "button, a[href], input, select, textarea, [tabindex]",
+        )).filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onDismiss?.();
+      }}>
+      {children}
+    </dialog>
+  );
 }
 
 /** The side column (and so the Best moves panel) shows from this width up. */
@@ -513,21 +534,28 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
     setSelected([]);
   }, [handSeat, selected, setSeatOrder, shownOrder]);
 
-  // Keyboard: Enter plays, P passes, C cycles combos, H hints, S switches the sort.
+  useEffect(() => {
+    if (!sheet) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const dismiss = () => { if (wide.matches) setSheet(null); };
+    wide.addEventListener("change", dismiss);
+    return () => wide.removeEventListener("change", dismiss);
+  }, [sheet]);
+
+  // Hand cards keep the table shortcuts. Other controls own their keystrokes.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || leaving !== null) return;
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat || handSeat === null) return;
+      if (document.querySelector("dialog:modal")) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable ||
+        (!target.closest("[data-card]") && target.closest("input, textarea, select, button, a, [role='button']")))) return;
       const k = e.key.toLowerCase();
       if (k === "enter") {
-        // Let a focused button or link do its own action; only a hand card
-        // treats Enter as "play my selection".
-        if (isInteractive(e.target) && !isHandCard(e.target)) return;
-        if (handSeat === null) return;
         e.preventDefault();
         play();
         return;
       }
-      if (isTyping(e.target) || handSeat === null) return;
       if (k === "p") pass();
       else if (k === "c") cycleCombos();
       else if (k === "h") void hint();
@@ -535,7 +563,7 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cycleCombos, cycleSort, handSeat, hint, leaving, pass, play]);
+  }, [cycleCombos, cycleSort, handSeat, hint, pass, play]);
 
   function toggle(card: Card) {
     if (handSeat === null) return;
@@ -546,6 +574,7 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
   }
 
   function newDeal(next: MatchState) {
+    setSheet(null);
     setMatch(next);
     setOrders({});
     setUndoOrder(null);
@@ -700,19 +729,21 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
       </div>
 
       {sheet && (
-        <div className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-ink/40" onClick={() => setSheet(null)}>
-          <div className="bg-card border-t-3 border-ink max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center border-b-3 border-ink px-4 py-2">
-              <span className="font-extrabold">{sheet === "advice" ? "BEST MOVES" : "HISTORY"}</span>
-              <button type="button" onClick={() => setSheet(null)} className={`${button} px-4 py-2 bg-paper`}>CLOSE</button>
+        <GameDialog label={sheet === "history" ? "History" : "Best moves"} onDismiss={() => setSheet(null)}>
+          <div className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-ink/40" onClick={() => setSheet(null)}>
+            <div className="bg-card border-t-3 border-ink max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+              <div className="flex justify-between items-center border-b-3 border-ink px-4 py-2">
+                <span className="font-extrabold">{sheet === "advice" ? "BEST MOVES" : "HISTORY"}</span>
+                <button type="button" onClick={() => setSheet(null)} className={`${button} px-4 py-2 bg-paper`}>CLOSE</button>
+              </div>
+              <div className="overflow-y-auto">{panels(sheet)}</div>
             </div>
-            <div className="overflow-y-auto">{panels(sheet)}</div>
           </div>
-        </div>
+        </GameDialog>
       )}
 
       {handoff && (
-        <div className="fixed inset-0 z-[45] flex items-center justify-center bg-paper p-4">
+        <GameDialog label="Hand-off" className="open:flex items-center justify-center bg-paper p-4">
           <section className="w-full max-w-md border-3 border-ink bg-card p-6 shadow-brutal flex flex-col gap-5">
             <span className="font-mono text-xs font-extrabold">HAND-OFF</span>
             <h2 className="text-4xl font-black leading-none">
@@ -731,7 +762,7 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
                 className={`${button} px-3 py-2 bg-card font-mono text-xs`}>EXIT</button>
             </div>
           </section>
-        </div>
+        </GameDialog>
       )}
 
       {leaving && (
@@ -758,29 +789,31 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
         />
       )}
       {reviewing && (
-        <ReviewPanel
-          final={game}
-          getClient={getClient}
-          onClose={() => setReviewing(false)}
-          names={names}
-          seats={friends ? [0, 1, 2, 3] : [1, 2, 3]}
-          youSeat={friends ? -1 : 0}
-          players={humans}
-          scoreAll
-          onSave={() => saveReview({
-            id: `game-${match.seed}-${match.gameIndex}`,
-            at: Date.now(),
-            title: friends
-              ? `VS FRIENDS · ${humans.length} PEOPLE · ${names[game.winner ?? 0].toUpperCase()} WON`
-              : `VS BOTS · ${config.difficulty.toUpperCase()} · ${game.winner === 0 ? "WON" : "LOST"}`,
-            final: game,
-            names,
-            seats: friends ? [0, 1, 2, 3] : [1, 2, 3],
-            youSeat: friends ? -1 : 0,
-            players: humans,
-            scoreAll: true,
-          })}
-        />
+        <GameDialog label="Game review" onDismiss={() => setReviewing(false)}>
+          <ReviewPanel
+            final={game}
+            getClient={getClient}
+            onClose={() => setReviewing(false)}
+            names={names}
+            seats={friends ? [0, 1, 2, 3] : [1, 2, 3]}
+            youSeat={friends ? -1 : 0}
+            players={humans}
+            scoreAll
+            onSave={() => saveReview({
+              id: `game-${match.seed}-${match.gameIndex}`,
+              at: Date.now(),
+              title: friends
+                ? `VS FRIENDS · ${humans.length} PEOPLE · ${names[game.winner ?? 0].toUpperCase()} WON`
+                : `VS BOTS · ${config.difficulty.toUpperCase()} · ${game.winner === 0 ? "WON" : "LOST"}`,
+              final: game,
+              names,
+              seats: friends ? [0, 1, 2, 3] : [1, 2, 3],
+              youSeat: friends ? -1 : 0,
+              players: humans,
+              scoreAll: true,
+            })}
+          />
+        </GameDialog>
       )}
     </div>
   );
@@ -789,23 +822,20 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
 function Confirm({ title, detail, confirm, onConfirm, onCancel }: {
   title: string; detail: string; confirm: string; onConfirm: () => void; onCancel: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4" onClick={onCancel}>
-      <section role="alertdialog" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md border-3 border-ink bg-card p-6 shadow-brutal flex flex-col gap-5">
-        <h2 className="text-4xl font-black leading-none">{title}</h2>
-        <p className="font-mono text-sm leading-relaxed">{detail}</p>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" autoFocus onClick={onCancel} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>KEEP PLAYING</button>
-          <button type="button" onClick={onConfirm} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>{confirm}</button>
-        </div>
-      </section>
-    </div>
+    <GameDialog alert label={title} onDismiss={onCancel}>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4" onClick={onCancel}>
+        <section onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md border-3 border-ink bg-card p-6 shadow-brutal flex flex-col gap-5">
+          <h2 className="text-4xl font-black leading-none">{title}</h2>
+          <p className="font-mono text-sm leading-relaxed">{detail}</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" data-initial-focus onClick={onCancel} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>KEEP PLAYING</button>
+            <button type="button" onClick={onConfirm} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>{confirm}</button>
+          </div>
+        </section>
+      </div>
+    </GameDialog>
   );
 }
 
@@ -821,61 +851,63 @@ function Result({ match, names, onNext, onEnd, onNewMatch, onReview, rating }: {
   const lost = !friends && winner !== 0;
   const leftover = lost ? sortHand(match.game.hands[0], "rank") : [];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 motion-safe:animate-[fade_220ms_cubic-bezier(0.16,1,0.3,1)]">
-      <section role="dialog" aria-modal="true" aria-label="Game over"
-        className={`w-full max-w-md border-3 border-ink bg-card p-6 flex flex-col gap-5 motion-safe:animate-[reveal_220ms_cubic-bezier(0.16,1,0.3,1)] ${
-          lost ? "shadow-brutal" : "shadow-[6px_6px_0_var(--accent)]"
-        }`}>
-        <h2 className={`text-4xl font-black leading-none origin-left ${
-          lost ? "" : "motion-safe:animate-[slam_420ms_cubic-bezier(0.16,1,0.3,1)_both]"
-        }`}>
-          {winner === 0 && !friends ? "YOU WIN" : `${names[winner].toUpperCase()} WINS`}
-        </h2>
-        {lost && (
-          <div className="flex flex-col gap-2">
-            <p className="font-mono text-sm">
-              YOU WERE LEFT WITH {leftover.length} {leftover.length === 1 ? "CARD" : "CARDS"}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {leftover.map((c) => <CardFace key={c} card={c} compact className="w-8 h-11 shadow-brutal-sm" />)}
-            </div>
-          </div>
-        )}
-        {rating && (
-          <p className="font-mono text-sm">
-            RATING {rating.rating} <strong>({rating.change > 0 ? `+${rating.change}` : rating.change})</strong>
-          </p>
-        )}
-        {match.config.games > 1 && (
-          <div className="grid grid-cols-4 border-3 border-ink">
-            {match.wins.map((w, seat) => (
-              <div key={seat} className={`p-2 text-center ${seat > 0 ? "border-l-3 border-ink" : ""} ${winners.includes(seat) && match.over ? "bg-accent" : ""}`}>
-                <div className="font-mono text-xs">{shortName(names[seat]).toUpperCase()}</div>
-                <div className="text-3xl font-black">{w}</div>
+    <GameDialog label="Game over">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 motion-safe:animate-[fade_220ms_cubic-bezier(0.16,1,0.3,1)]">
+        <section
+          className={`w-full max-w-md border-3 border-ink bg-card p-6 flex flex-col gap-5 motion-safe:animate-[reveal_220ms_cubic-bezier(0.16,1,0.3,1)] ${
+            lost ? "shadow-brutal" : "shadow-[6px_6px_0_var(--accent)]"
+          }`}>
+          <h2 className={`text-4xl font-black leading-none origin-left ${
+            lost ? "" : "motion-safe:animate-[slam_420ms_cubic-bezier(0.16,1,0.3,1)_both]"
+          }`}>
+            {winner === 0 && !friends ? "YOU WIN" : `${names[winner].toUpperCase()} WINS`}
+          </h2>
+          {lost && (
+            <div className="flex flex-col gap-2">
+              <p className="font-mono text-sm">
+                YOU WERE LEFT WITH {leftover.length} {leftover.length === 1 ? "CARD" : "CARDS"}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {leftover.map((c) => <CardFace key={c} card={c} compact className="w-8 h-11 shadow-brutal-sm" />)}
               </div>
-            ))}
+            </div>
+          )}
+          {rating && (
+            <p className="font-mono text-sm">
+              RATING {rating.rating} <strong>({rating.change > 0 ? `+${rating.change}` : rating.change})</strong>
+            </p>
+          )}
+          {match.config.games > 1 && (
+            <div className="grid grid-cols-4 border-3 border-ink">
+              {match.wins.map((w, seat) => (
+                <div key={seat} className={`p-2 text-center ${seat > 0 ? "border-l-3 border-ink" : ""} ${winners.includes(seat) && match.over ? "bg-accent" : ""}`}>
+                  <div className="font-mono text-xs">{shortName(names[seat]).toUpperCase()}</div>
+                  <div className="text-3xl font-black">{w}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {match.over && match.config.games > 1 && (
+            <p className="font-mono text-sm">
+              {winners.length > 1
+                ? `MATCH SHARED BY ${winners.map((s) => names[s].toUpperCase()).join(" AND ")}`
+                : winners[0] === 0 && !friends ? "YOU WIN THE MATCH" : `${names[winners[0]].toUpperCase()} WINS THE MATCH`}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" onClick={onReview} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>REVIEW</button>
+            {!match.over && (
+              <>
+                <button type="button" data-initial-focus onClick={onNext} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>NEXT GAME</button>
+                <button type="button" onClick={onEnd} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>FINISH MATCH</button>
+              </>
+            )}
+            {match.over && (
+              <button type="button" data-initial-focus onClick={onNewMatch} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>PLAY AGAIN</button>
+            )}
           </div>
-        )}
-        {match.over && match.config.games > 1 && (
-          <p className="font-mono text-sm">
-            {winners.length > 1
-              ? `MATCH SHARED BY ${winners.map((s) => names[s].toUpperCase()).join(" AND ")}`
-              : winners[0] === 0 && !friends ? "YOU WIN THE MATCH" : `${names[winners[0]].toUpperCase()} WINS THE MATCH`}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={onReview} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>REVIEW</button>
-          {!match.over && (
-            <>
-              <button type="button" autoFocus onClick={onNext} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>NEXT GAME</button>
-              <button type="button" onClick={onEnd} className={`${button} px-5 py-3 bg-card shadow-brutal-sm`}>FINISH MATCH</button>
-            </>
-          )}
-          {match.over && (
-            <button type="button" autoFocus onClick={onNewMatch} className={`${button} px-5 py-3 bg-accent shadow-brutal-sm`}>PLAY AGAIN</button>
-          )}
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </GameDialog>
   );
 }
