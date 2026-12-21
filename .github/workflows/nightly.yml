@@ -3,6 +3,7 @@ name: Nightly
 on:
   schedule:
     - cron: "0 18 * * *" # 02:00 in Singapore
+    - cron: "0 0,6,12 * * *" # Hosted read only
   workflow_dispatch:
     inputs:
       soak:
@@ -13,7 +14,21 @@ permissions:
   contents: read
 
 jobs:
+  health:
+    name: Hosted Supabase read
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/health.mjs
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+
   regression:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 18 * * *'
     name: Regression (unit and integration)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -33,7 +48,13 @@ jobs:
 
       # ONLINE_TEST_APP is set by the local stack, so this runs every test,
       # integration included.
-      - name: Every test
+      - name: Check health probe behavior
+        run: node --test ../.github/scripts/health.test.mjs
+
+      - name: Every test including today's Singapore puzzle
+        env:
+          NIGHTLY_PUZZLE: "1"
+          TZ: Asia/Singapore
         run: npm test
 
       - uses: actions/upload-artifact@v4
@@ -44,6 +65,7 @@ jobs:
           if-no-files-found: ignore
 
   load:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 18 * * *'
     name: Load (${{ matrix.test }})
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -77,7 +99,7 @@ jobs:
 
   report:
     name: Report a failure
-    needs: [regression, load]
+    needs: [health, regression, load]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
@@ -89,10 +111,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          message="Hosted read ${{ needs.health.result }}, regression and puzzle ${{ needs.regression.result }}, load ${{ needs.load.result }}. $RUN"
           title="Nightly tests failing"
           issue=$(gh issue list --state open --search "in:title \"$title\"" --json number -q '.[0].number')
           if [ -n "$issue" ]; then
-            gh issue comment "$issue" --body "Failed again: $RUN"
+            gh issue comment "$issue" --body "$message"
           else
-            gh issue create --title "$title" --body "The nightly regression or load tests failed: $RUN"
+            gh issue create --title "$title" --body "$message"
           fi
