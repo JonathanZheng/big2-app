@@ -295,7 +295,7 @@ describe("nextRoomGame", () => {
 describe("makeMove", () => {
   it.each([0, 1000])("rejects a legal winning move %i ms past expiry", async (late) => {
     mocks.loadRoom.mockResolvedValue(loaded({ game: { version: 2, state: lastCard, deadline: Date.now() - late } }));
-    await expect(makeMove(user(), "r1", [51])).rejects.toMatchObject({ status: 409 });
+    await expect(makeMove(user(), "r1", [51], 0, 2)).rejects.toMatchObject({ status: 409 });
     expect(mocks.saveGame).not.toHaveBeenCalled();
   });
 
@@ -304,26 +304,26 @@ describe("makeMove", () => {
 
   it("refuses players who are not in the room", async () => {
     mocks.loadRoom.mockResolvedValue(playing(lastCard));
-    await expect(makeMove(user("u9"), "r1", [51])).rejects.toMatchObject({ status: 403 });
+    await expect(makeMove(user("u9"), "r1", [51], 0, 2)).rejects.toMatchObject({ status: 403 });
   });
 
   it("refuses when no game is in progress", async () => {
     mocks.loadRoom.mockResolvedValue(loaded());
-    await expect(makeMove(user(), "r1", [51])).rejects.toMatchObject({ status: 409 });
+    await expect(makeMove(user(), "r1", [51], 0, 2)).rejects.toMatchObject({ status: 409 });
     mocks.loadRoom.mockResolvedValue(playing({ ...lastCard, winner: 1 }));
-    await expect(makeMove(user(), "r1", [51])).rejects.toMatchObject({ status: 409 });
+    await expect(makeMove(user(), "r1", [51], 0, 2)).rejects.toMatchObject({ status: 409 });
   });
 
   it("refuses out of turn and on a seat a bot has taken", async () => {
     mocks.loadRoom.mockResolvedValue(playing(lastCard));
-    await expect(makeMove(user("u1"), "r1", [1])).rejects.toMatchObject({ message: "It is not your turn." });
+    await expect(makeMove(user("u1"), "r1", [1], 0, 2)).rejects.toMatchObject({ message: "It is not your turn." });
     mocks.loadRoom.mockResolvedValue(playing(lastCard, { seats: [seat(0, { bot: true }), seat(1), seat(2), seat(3)] }));
-    await expect(makeMove(user(), "r1", [51])).rejects.toMatchObject({ message: "It is not your turn." });
+    await expect(makeMove(user(), "r1", [51], 0, 2)).rejects.toMatchObject({ message: "It is not your turn." });
   });
 
   it("refuses an illegal move with 400", async () => {
     mocks.loadRoom.mockResolvedValue(playing(lastCard));
-    await expect(makeMove(user(), "r1", [1])).rejects.toMatchObject({ status: 400 });
+    await expect(makeMove(user(), "r1", [1], 0, 2)).rejects.toMatchObject({ status: 400 });
   });
 
   it("saves a legal move against the loaded version", async () => {
@@ -331,7 +331,7 @@ describe("makeMove", () => {
     const seats = [0, 1, 2, 3].map((n) => seat(n));
     mocks.loadRoom.mockResolvedValue(playing(state, { seats }));
     const mover = `u${state.current}`;
-    await makeMove(user(mover), "r1", legalMoves(state, state.current)[0]);
+    await makeMove(user(mover), "r1", legalMoves(state, state.current)[0], 0, 2);
     const [, saved, , expected] = mocks.saveGame.mock.calls[0] as unknown as [LoadedRoom, GameState, unknown, number];
     expect(saved.history).toHaveLength(1);
     expect(expected).toBe(2);
@@ -339,7 +339,7 @@ describe("makeMove", () => {
 
   it("sends the winning move without separate score writes", async () => {
     mocks.loadRoom.mockResolvedValue(playing(lastCard));
-    await makeMove(user(), "r1", [51]);
+    await makeMove(user(), "r1", [51], 0, 2);
     expect(mocks.saveGame).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ winner: 0 }), null, 2, false);
     expect(db.queries).toHaveLength(0);
   });
@@ -425,4 +425,10 @@ describe("turnTimedOut", () => {
     expect(saved.history.at(-1)).toEqual({ player: 0, cards: [51] });
     expect(expected).toBe(6);
   });
+});
+
+it.each([[0, 1, []], [1, 2, [51]]] as const)("rejects stale round %i version %i", async (index, version, cards) => {
+  mocks.loadRoom.mockResolvedValue(loaded({ game: { version: 2, state: lastCard, deadline: null } }));
+  await expect(makeMove(user(), "r1", [...cards], index, version)).rejects.toMatchObject({ status: 409 });
+  expect(mocks.saveGame).not.toHaveBeenCalled();
 });

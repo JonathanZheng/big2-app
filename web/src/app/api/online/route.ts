@@ -47,7 +47,9 @@ export async function POST(request: Request) {
       case "move": {
         const cards = body.cards;
         if (!Array.isArray(cards) || cards.some((c) => !Number.isInteger(c) || c < 0 || c > 51)) bad("Those are not cards.");
-        await makeMove(user, roomId, cards as number[]);
+        const { gameIndex, version } = body;
+        if (!Number.isSafeInteger(gameIndex) || !Number.isSafeInteger(version)) bad("Refresh the room to play.");
+        await makeMove(user, roomId, cards as number[], gameIndex as number, version as number);
         return Response.json({ ok: true });
       }
       case "heartbeat":

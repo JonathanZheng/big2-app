@@ -42,6 +42,7 @@ interface RoomView {
 }
 interface SeatView { seat: number; user_id: string | null; display_name: string | null; bot: boolean; last_seen: string | null }
 interface GameView {
+  version: number;
   current: number; first_move: boolean; last_play: Play | null; passes: number; history: Play[];
   counts: number[]; winner: number | null; turn_deadline: string | null;
 }
@@ -372,7 +373,7 @@ function Room({ roomId, account, onLeave }: { roomId: string; account: Account; 
   const matchOver = room.status === "finished" || (game.winner !== null && room.game_index + 1 >= room.games);
 
   async function play(cards: Card[]) {
-    if (await send("move", { cards })) {
+    if (await send("move", { cards, version: game!.version, gameIndex: room!.game_index })) {
       setSelected([]);
       setAdvice({ kind: "idle" });
     } else {
