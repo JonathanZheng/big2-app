@@ -33,6 +33,7 @@ function subsets(cards: Card[], size: number, start = 0, picked: Card[] = [], ou
  * Enumerates all subsets of size 1, 2, 3 and 5 (at most 1,664 for 13 cards).
  */
 export function legalMoves(state: GameState, player: number): Card[][] {
+  if (state.winner !== null) return [];
   const rules = rulesOf(state);
   const hand = [...state.hands[player]].sort((a, b) => a - b);
   const last = state.lastPlay?.cards ?? [];
