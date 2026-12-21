@@ -85,9 +85,11 @@ export function applyFollow(state: FollowState, player: number, cards: Card[]): 
     throw new Error("That does not beat the move on the table.");
   }
 
+  if (state.played[player].length + move.length > 13) throw new Error("A player cannot play more than 13 cards.");
+
   const played = state.played.map((set, seat) => (seat === player ? [...set, ...move] : set));
   const myHand = player === 0 ? state.myHand.filter((c) => !move.includes(c)) : state.myHand;
-  const winner = player === 0 ? (myHand.length === 0 ? 0 : null) : (played[player].length >= 13 ? player : null);
+  const winner = player === 0 ? (myHand.length === 0 ? 0 : null) : (played[player].length === 13 ? player : null);
   return {
     ...state,
     myHand,

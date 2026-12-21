@@ -137,6 +137,21 @@ describe("follow rules", () => {
     expect(after.myHand).toEqual([]);
   });
 
+  it("rejects an opponent exceeding 13 cards live and on replay but allows an exact finish", () => {
+    const initial = parseCards("3s 4s 5s 6s 7s 8s 9s 10s Js Qs Ks As 2s");
+    const history = ["3d 4d 5d 6d 7d", "3c 4c 5c 6c 7c"].flatMap((run) => [
+      { player: 1, cards: parseCards(run) },
+      ...[2, 3, 0].map((player) => ({ player, cards: [] })),
+    ]);
+    const state = replayFollow(initial, history);
+    const tooMany = parseCards("3h 4h 5h 6h 7h");
+    expect(() => applyFollow(state, 1, tooMany)).toThrow("13 cards");
+    expect(() => replayFollow(initial, [...history, { player: 1, cards: tooMany }])).toThrow("13 cards");
+    const finish = replayFollow(initial, [...history, { player: 1, cards: parseCards("8d 8c 8h") }]);
+    expect(finish.winner).toBe(1);
+    expect(reviewStates(followFinalState(finish))[0].hands.every((hand) => hand.length === 13)).toBe(true);
+  });
+
   it("ends the game when another seat has played 13 cards", () => {
     const twelve = parseCards("3h 4h 5h 6h 7h 8h 9h 10h Jh Qh Kh Ah");
     const state = { ...startFollow(INITIAL), current: 1, opening: false, played: [[], twelve, [], []] };
