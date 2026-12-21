@@ -622,7 +622,7 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
           <select
             value={speed}
             onChange={(e) => setSpeed(e.target.value as Speed)}
-            className="border-2 border-ink bg-card px-2 py-1 font-mono"
+            className="min-h-11 border-2 border-ink bg-card px-2 py-1 font-mono"
           >
             <option value="slow">SLOW</option>
             <option value="normal">NORMAL</option>
@@ -631,9 +631,9 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
         </label>
           <SoundToggle />
           <button type="button" onClick={() => setLeaving("restart")}
-            className={`${button} px-3 py-1.5 min-h-9 bg-card font-mono`}>RESTART</button>
+            className={`${button} px-3 py-1.5 min-h-11 bg-card font-mono`}>RESTART</button>
           <button type="button" onClick={() => setLeaving("exit")}
-            className={`${button} px-3 py-1.5 min-h-9 bg-card font-mono`}>EXIT</button>
+            className={`${button} px-3 py-1.5 min-h-11 bg-card font-mono`}>EXIT</button>
         </div>
       </div>
       {notice && <p className="border-3 border-ink bg-card p-3 font-mono text-sm">{notice}</p>}
@@ -757,9 +757,9 @@ function Game({ initial, getClient, onNewMatch, onRestart, names }: {
                 READY
               </button>
               <button type="button" onClick={() => setLeaving("restart")}
-                className={`${button} px-3 py-2 bg-card font-mono text-xs`}>RESTART</button>
+                className={`${button} min-h-11 px-3 py-2 bg-card font-mono text-xs`}>RESTART</button>
               <button type="button" onClick={() => setLeaving("exit")}
-                className={`${button} px-3 py-2 bg-card font-mono text-xs`}>EXIT</button>
+                className={`${button} min-h-11 px-3 py-2 bg-card font-mono text-xs`}>EXIT</button>
             </div>
           </section>
         </GameDialog>
