@@ -162,10 +162,13 @@ export async function takeOverSeat(user: User, roomId: string, seatNumber: numbe
   if (!seat || !canTakeOver(seat, Date.now())) {
     throw new HttpError(409, "A seat can be handed to a bot after its player has been away for a minute.");
   }
-  check(await admin().from("room_seats").update({ bot: true }).eq("room_id", roomId).eq("seat", seatNumber));
-  seat.bot = true;
   const game = loaded.game;
-  if (game && game.state.winner === null) await advance(loaded, game.state, game.version);
+  if (!game || loaded.room.status !== "playing") throw new HttpError(409, "There is no active match.");
+  // Keep the original seat snapshot for the transaction to compare.
+  const seats = loaded.seats.map((s) => s === seat ? { ...s, bot: true } : s);
+  const after = await runBots(game.state, seats, serverBot(loaded.room.difficulty));
+  const deadline = after === game.state ? game.deadline : nextDeadline(after, seats, loaded.room.turn_seconds, Date.now());
+  await saveGame(loaded, after, deadline, game.version, false, seatNumber);
 }
 
 /** Anyone in the room can report that the current turn has run out. */

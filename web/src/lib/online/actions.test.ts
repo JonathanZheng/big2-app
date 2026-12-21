@@ -376,6 +376,17 @@ describe("heartbeat", () => {
 describe("takeOverSeat", () => {
   const away = () => seat(1, { lastSeen: Date.now() - 120_000 });
 
+  it.each([-1000, 5000])("keeps an unrelated deadline at offset %i and leaves no partial seat write", async (offset) => {
+    const deadline = Date.now() + offset;
+    mocks.loadRoom.mockResolvedValue(loaded({
+      room: room({ turn_seconds: 30 }), seats: [seat(0), seat(1, { lastSeen: 0 }), seat(2), seat(3)],
+      game: { version: 2, state: lastCard, deadline },
+    }));
+    await takeOverSeat(user(), "r1", 1);
+    expect(mocks.saveGame).toHaveBeenCalledWith(expect.anything(), lastCard, deadline, 2, false, 1);
+    expect(found("room_seats", "update")).toHaveLength(0);
+  });
+
   it("is for the host only", async () => {
     mocks.loadRoom.mockResolvedValue(loaded());
     await expect(takeOverSeat(user("u1"), "r1", 2)).rejects.toMatchObject({ status: 403 });
@@ -391,14 +402,14 @@ describe("takeOverSeat", () => {
     const state = { ...lastCard, current: 1, hands: [[51, 50], [1, 2], [3, 4], [5, 6]] };
     mocks.loadRoom.mockResolvedValue(loaded({ seats: [seat(0), away(), seat(2), seat(3)], game: { version: 3, state, deadline: null } }));
     await takeOverSeat(user(), "r1", 1);
-    expect(args(found("room_seats", "update")[0], "update")).toEqual([{ bot: true }]);
+    expect(found("room_seats", "update")).toHaveLength(0);
     const [, saved] = mocks.saveGame.mock.calls[0] as unknown as [LoadedRoom, GameState];
     expect(saved.history.length).toBeGreaterThan(state.history.length);
   });
 
-  it("only marks the seat when no game is running", async () => {
+  it("refuses takeover when no game is running", async () => {
     mocks.loadRoom.mockResolvedValue(loaded({ seats: [seat(0), away(), seat(2), seat(3)] }));
-    await takeOverSeat(user(), "r1", 1);
+    await expect(takeOverSeat(user(), "r1", 1)).rejects.toMatchObject({ status: 409 });
     expect(mocks.saveGame).not.toHaveBeenCalled();
   });
 });
