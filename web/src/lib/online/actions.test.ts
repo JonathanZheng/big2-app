@@ -5,7 +5,7 @@ import { type GameState, deal, mulberry32 } from "@/lib/engine/game";
 import { legalMoves } from "@/lib/engine/legal";
 import { STANDARD_RULES } from "@/lib/engine/rules";
 import {
-  createRoom, heartbeat, joinRoom, makeMove, nextRoomGame, setDisplayName, startRoom, takeOverSeat, turnTimedOut,
+  claimHost, createRoom, heartbeat, joinRoom, makeMove, nextRoomGame, setDisplayName, startRoom, takeOverSeat, turnTimedOut,
 } from "./actions";
 import type { Seat } from "./room-logic";
 import type { LoadedRoom, RoomRow } from "./server";
@@ -425,4 +425,14 @@ describe("turnTimedOut", () => {
     expect(saved.history.at(-1)).toEqual({ player: 0, cards: [51] });
     expect(expected).toBe(6);
   });
+});
+
+it("requires membership and the observed host for succession", async () => {
+  mocks.loadRoom.mockResolvedValue(loaded());
+  await expect(claimHost(user("outsider"), "r1", "u0")).rejects.toMatchObject({ status: 403 });
+  await expect(claimHost(user("u1"), "r1", "u2")).rejects.toMatchObject({ status: 409 });
+  expect(db.queries).toHaveLength(0);
+  respond = () => ({ data: true });
+  await claimHost(user("u1"), "r1", "u0");
+  expect(args(db.queries[0], "rpc")).toEqual([{ p_room: "r1", p_actor: "u1", p_host: "u0" }]);
 });

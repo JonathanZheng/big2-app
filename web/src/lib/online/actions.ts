@@ -178,3 +178,11 @@ export async function turnTimedOut(user: User, roomId: string) {
   }
   await advance(loaded, applyMove(game.state, autoMove(game.state)), game.version);
 }
+
+export async function claimHost(user: User, roomId: string, host: string) {
+  const loaded = await loadRoom(roomId);
+  seatOf(loaded, user);
+  if (host !== loaded.room.host || !check(await admin().rpc("claim_room_host", {
+    p_room: roomId, p_actor: user.id, p_host: host,
+  }))) throw new HttpError(409, "The host is active or has changed.");
+}

@@ -331,6 +331,11 @@ function Room({ roomId, account, onLeave }: { roomId: string; account: Account; 
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <SoundToggle />
+        {!isHost && room.status !== "finished" && seats.some((s) => s.user_id === room.host &&
+          (!s.last_seen || now - Date.parse(s.last_seen) > TAKEOVER_AFTER_MS)) && (
+          <button type="button" onClick={() => void send("claimHost", { host: room.host })}
+            className={`${button} px-3 py-2 bg-card`}>BECOME HOST</button>
+        )}
         <button type="button" onClick={onLeave} className={`${button} px-3 py-2 bg-card font-mono text-xs shadow-brutal-sm`}>LEAVE ROOM</button>
       </div>
     </div>
