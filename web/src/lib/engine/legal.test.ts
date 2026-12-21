@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixtures from "./__fixtures__/positions.json";
 import { parseCards } from "./cards";
-import { type Fixture, type GameState, stateFromFixture } from "./game";
+import { applyMove, type Fixture, type GameState, stateFromFixture } from "./game";
 import { canonicalOrder, legalMoves } from "./legal";
 
 const positions = fixtures as Fixture[];
@@ -22,6 +22,21 @@ function handState(hand: string, last: string | null): GameState {
 const sorted = (text: string) => parseCards(text).sort((a, b) => a - b);
 
 describe("legalMoves", () => {
+  it("offers no moves or passes to any seat after a win under every rule combination", () => {
+    for (const opening of ["three", "any"] as const) {
+      for (const flush of ["rank", "suit"] as const) {
+        for (const pass of ["rejoin", "out"] as const) {
+          const state = handState("3d", null);
+          state.hands = ["3d", "4c", "5h", "6s"].map(parseCards);
+          state.rules = { opening, flush, pass };
+          const final = applyMove(state, parseCards("3d"));
+          expect(final.winner).toBe(0);
+          for (const seat of [0, 1, 2, 3]) expect(legalMoves(final, seat)).toEqual([]);
+        }
+      }
+    }
+  });
+
   it("matches the Python engine on every fixture position", () => {
     for (const f of positions) {
       expect(canonicalOrder(legalMoves(stateFromFixture(f), f.current))).toEqual(f.legal);
