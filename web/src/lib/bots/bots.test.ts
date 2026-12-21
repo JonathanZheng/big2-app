@@ -98,3 +98,46 @@ describe("modelMove and the hard bot", () => {
     await expect(botMove("hard", state, 0, client([0, 0, 1]))).resolves.toEqual([3]);
   });
 });
+
+for (const opening of ["three", "any"] as const) {
+  for (const flush of ["rank", "suit"] as const) {
+    for (const pass of ["rejoin", "out"] as const) {
+      describe(`winning plays under ${opening}/${flush}/${pass}`, () => {
+        const lead = (hand: Card[]): GameState => ({
+          ...answering([hand, [7], [30, 31], [40, 41]], []),
+          lastPlay: null, history: [], rules: { opening, flush, pass },
+        });
+
+        it("greedy leads the winning full house", () => {
+          const house = lead([4, 5, 6, 44, 45]);
+          expect(applyMove(house, greedyMove(house, 0)).winner).toBe(0);
+        });
+
+        it("smart plays a winning straight flush over quads", () => {
+          const reply = answering([[11, 15, 19, 23, 27], [7], [30, 31], [40, 41]], [0, 1, 2, 3, 4]);
+          reply.rules = { opening, flush, pass };
+          expect(applyMove(reply, smartMove(reply, 0)).winner).toBe(0);
+        });
+
+        for (const bot of [greedyMove, smartMove]) {
+          it(`${bot.name} forces the last lead with the highest single`, () => {
+            let state = lead([4, 51]);
+            expect(bot(state, 0)).toEqual([51]);
+            state = applyMove(state, [51]);
+            for (let i = 0; i < 3; i++) {
+              expect(legalMoves(state, state.current)).toEqual([[]]);
+              state = applyMove(state, []);
+            }
+            expect(applyMove(state, bot(state, 0)).winner).toBe(0);
+          });
+
+          it(`${bot.name} prefers a winning pair and respects legal openings`, () => {
+            expect(bot(lead([48, 51]), 0)).toEqual([48, 51]);
+            expect(bot(lead([4, 50]), 0)).toEqual([4]);
+            expect(bot({ ...lead([0, 51]), firstMove: true }, 0)).toEqual([opening === "three" ? 0 : 51]);
+          });
+        }
+      });
+    }
+  }
+}
