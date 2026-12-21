@@ -1,6 +1,6 @@
 /** One endpoint for every online room action. The body says which action. */
 import {
-  createRoom, heartbeat, joinRoom, makeMove, nextRoomGame, setDisplayName, startRoom, takeOverSeat, turnTimedOut,
+  claimHost, createRoom, heartbeat, joinRoom, makeMove, nextRoomGame, setDisplayName, startRoom, takeOverSeat, turnTimedOut,
 } from "@/lib/online/actions";
 import { STANDARD_RULES, parseRules } from "@/lib/engine/rules";
 import { HttpError, requireUser } from "@/lib/online/server";
@@ -52,6 +52,9 @@ export async function POST(request: Request) {
         await makeMove(user, roomId, cards as number[], gameIndex as number, version as number);
         return Response.json({ ok: true });
       }
+      case "claimHost":
+        await claimHost(user, roomId, String(body.host ?? ""));
+        return Response.json({ ok: true });
       case "heartbeat":
         await heartbeat(user, roomId);
         return Response.json({ ok: true });
