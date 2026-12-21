@@ -173,10 +173,10 @@ describe("saveGame", () => {
     const { saveGame } = await server();
     await saveGame(loaded, state, Date.parse("2026-01-01T00:00:30.000Z"), 3);
     const [params] = args(db.queries[0], "rpc") as [Record<string, unknown>];
-    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
+    expect(db.queries[0].table).toBe("rpc:guarded_room_turn");
     expect(params.p_room).toBe("r1");
     expect(params.p_expected).toBe(3);
-    expect(params).toMatchObject({ p_index: 0, p_next: false });
+    expect(params).toMatchObject({ p_index: 0, p_next: false, p_bots: [false, false, true, false], p_takeover: null, p_host: "u0" });
     expect(params.p_game).toMatchObject({ current: state.current, first_move: true, turn_deadline: "2026-01-01T00:00:30.000Z" });
     expect(params.p_hands).toEqual(state.hands.map((cards, seat) => ({ seat, user_id: seats[seat].userId, cards })));
   });
@@ -195,7 +195,7 @@ describe("saveGame", () => {
     reply = { data: true };
     const { saveGame } = await server();
     await saveGame(loaded, deal(mulberry32(5)), null, 7, true);
-    expect(db.queries[0].table).toBe("rpc:commit_room_turn");
+    expect(db.queries[0].table).toBe("rpc:guarded_room_turn");
     expect(args(db.queries[0], "rpc")?.[0]).toMatchObject({ p_expected: 7, p_index: 0, p_next: true });
   });
 
