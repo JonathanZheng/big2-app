@@ -1,6 +1,6 @@
 """Smart heuristic bot for Big 2 (Patwa 2026, arXiv:2605.28863, Algorithm 2).
 
-Scores every legal non-pass move and plays the lowest score. Passes only when
+Checks for forced wins, then scores every legal non-pass move and plays the lowest score. Passes only when
 the best early-game reply spends two or more 2s, or the trick is a four of a
 kind or straight flush.
 
@@ -14,6 +14,7 @@ Details the paper leaves open (our calls):
 from collections import Counter
 from typing import List
 
+from .finish import winning_play
 from ..env import Big2Game, get_legal_moves
 from ..env.game import card_rank, card_suit
 from ..env.move_detector import detect_move_type, MoveType
@@ -28,6 +29,10 @@ def select_action_smart_bot(game: Big2Game, player: int):
 
     if len(legal_moves) == 0:
         raise ValueError(f"No legal moves for player {player}")
+
+    win = winning_play(legal_moves, len(game.hands[player]), game.last_move is None)
+    if win is not None:
+        return win
 
     candidates = [m for m in legal_moves if not m.is_pass()]
     if not candidates or len(legal_moves) == 1:
@@ -66,8 +71,6 @@ def _phase(hand: List[int]) -> str:
 
 def _score(cards: List[int], hand: List[int], phase: str,
            trick_is_bomb: bool, trick_very_strong: bool) -> float:
-    if len(cards) == len(hand):
-        return -1000.0
 
     twos = sum(1 for c in cards if card_rank(c) == TWO)
     score = 0.8 * sum(card_rank(c) for c in cards)

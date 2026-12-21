@@ -4,6 +4,7 @@ from typing import List
 from collections import Counter, defaultdict
 from itertools import combinations
 
+from .finish import winning_play
 from ..env import Big2Game, get_legal_moves
 from ..env.game import card_rank, card_suit
 from ..env.move_detector import detect_move_type, MoveType
@@ -32,6 +33,10 @@ def select_action_greedy_bot(game: Big2Game, player: int):
 
     if len(legal_moves) == 0:
         raise ValueError(f"No legal moves for player {player}")
+
+    win = winning_play(legal_moves, len(game.hands[player]), game.last_move is None)
+    if win is not None:
+        return win
 
     # If only one move, must take it
     if len(legal_moves) == 1:

@@ -3,6 +3,7 @@ import { type Card, rank, suit } from "@/lib/engine/cards";
 import type { GameState, Play } from "@/lib/engine/game";
 import { legalMoves } from "@/lib/engine/legal";
 import { MoveType, detectMoveType } from "@/lib/engine/moves";
+import { winningPlay } from "./finish";
 
 interface HandAnalysis {
   pairs: Set<number>;
@@ -19,6 +20,8 @@ interface Situation {
 
 export function greedyMove(state: GameState, player: number): Card[] {
   const legal = legalMoves(state, player);
+  const win = winningPlay(legal, state.hands[player].length, state.lastPlay === null);
+  if (win) return win;
   if (legal.length === 1) return legal[0];
 
   const others = [0, 1, 2, 3].filter((p) => p !== player).map((p) => state.hands[p].length);
@@ -126,7 +129,6 @@ function scoreMove(move: Card[], analysis: HandAnalysis, situation: Situation): 
 function shouldPass(legal: Card[][], situation: Situation, analysis: HandAnalysis): boolean {
   if (situation.handSize <= 2) return false;
   const plays = legal.filter((m) => m.length > 0);
-  if (plays.some((m) => m.length === situation.handSize)) return false;
 
   if (situation.minOpponentCards <= 2 && plays.length > 0) {
     let highest = plays[0];

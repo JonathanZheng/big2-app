@@ -1,6 +1,7 @@
 /**
  * Smart heuristic bot (Patwa 2026, Algorithm 2), ported from
- * big2_ai/agents/smart_bot.py. Plays the lowest-scoring move; passes only
+ * big2_ai/agents/smart_bot.py. Checks for forced wins, then plays the
+ * lowest-scoring move. Passes only
  * when the best early reply spends two or more 2s, or the trick is a four of
  * a kind or straight flush.
  */
@@ -8,6 +9,7 @@ import { type Card, rank, suit } from "@/lib/engine/cards";
 import type { GameState } from "@/lib/engine/game";
 import { legalMoves } from "@/lib/engine/legal";
 import { MoveType, detectMoveType } from "@/lib/engine/moves";
+import { winningPlay } from "./finish";
 
 const TWO = 12;
 const LOW_ORPHAN_MAX_RANK = 6; // rank 9
@@ -16,6 +18,8 @@ type Phase = "early" | "mid" | "late";
 
 export function smartMove(state: GameState, player: number): Card[] {
   const legal = legalMoves(state, player);
+  const win = winningPlay(legal, state.hands[player].length, state.lastPlay === null);
+  if (win) return win;
   const candidates = legal.filter((m) => m.length > 0);
   if (candidates.length === 0 || legal.length === 1) return legal[0];
 
@@ -50,7 +54,6 @@ function handPhase(hand: Card[]): Phase {
 }
 
 function scoreMove(cards: Card[], hand: Card[], phase: Phase, trickIsBomb: boolean, trickVeryStrong: boolean): number {
-  if (cards.length === hand.length) return -1000;
   const twos = cards.filter((c) => rank(c) === TWO).length;
   let score = 0.8 * cards.reduce((sum, c) => sum + rank(c), 0);
   if (phase === "early") score += 10 * twos;
